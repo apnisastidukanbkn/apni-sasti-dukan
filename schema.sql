@@ -1,0 +1,7 @@
+CREATE TABLE IF NOT EXISTS products (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  price TEXT DEFAULT '',
+  image TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
