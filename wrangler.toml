@@ -5,7 +5,7 @@ compatibility_date = "2026-12-08"
 [[d1_databases]]
 binding = "DB"
 database_name = "apni-sasti-dukan-db"
-database_id = "PASTE_YOUR_D1_DATABASE_ID_HERE"
+database_id = "0bc53778-9840-4028-9646-5121332a919a"
 
 [assets]
 directory = "./public"
