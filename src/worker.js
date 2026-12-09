@@ -59,7 +59,19 @@ export default {
     if (!env.DB) {
       return json({error:"D1 database is not configured"},500);
     }
+// PUBLIC: Get website settings
+if (url.pathname==="/api/settings" && req.method==="GET") {
+  const {results=[]} = await env.DB.prepare(
+    "SELECT setting_key, setting_value FROM website_settings"
+  ).all();
 
+  const settings = {};
+  for (const row of results) {
+    settings[row.setting_key] = row.setting_value;
+  }
+
+  return json({settings});
+}
     // PUBLIC: Get products
     if (url.pathname==="/api/products" && req.method==="GET") {
       const {results=[]} = await env.DB.prepare(
@@ -200,7 +212,34 @@ export default {
       return await valid(req,env)
         ? json({ok:true})
         : json({error:"Login required"},401);
+// ADMIN: Save website settings
+if (url.pathname==="/api/settings" && req.method==="PUT") {
+  const p = await req.json();
 
+  const allowed = [
+    "store_name",
+    "whatsapp",
+    "address",
+    "opening_hours",
+    "banner_image"
+  ];
+
+  for (const key of allowed) {
+    if (p[key] !== undefined) {
+      const value = String(p[key]).trim();
+
+      if (value.length > 520000) {
+        return json({error:"Setting value is too large"},400);
+      }
+
+      await env.DB.prepare(
+        "INSERT INTO website_settings (setting_key,setting_value) VALUES (?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value"
+      ).bind(key,value).run();
+    }
+  }
+
+  return json({ok:true,message:"Settings saved successfully"});
+}
     // All remaining routes require Admin Login
     if (!await valid(req,env))
       return json({error:"Please login as Admin first"},401);
