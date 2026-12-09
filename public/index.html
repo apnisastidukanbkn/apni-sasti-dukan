@@ -1,12 +1,157 @@
+
 <!doctype html>
-<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>अपनी सस्ती दुकान</title>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>अपनी सस्ती दुकान</title>
+
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:#f7f7f7;color:#222}.head{background:#fff;padding:18px;text-align:center;border-bottom:1px solid #ddd}.head h1{margin:0;color:#d35400}.wrap{max-width:1100px;margin:24px auto;padding:0 16px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}.card{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;box-shadow:0 2px 8px #0000000a}.card img{width:100%;height:190px;object-fit:contain;background:#fff}.price{font-weight:bold;color:#d35400}.muted{color:#666;text-align:center;padding:30px}.foot{text-align:center;padding:25px;color:#666}
-</style></head><body><header class="head"><h1>अपनी सस्ती दुकान</h1><p>घर और रोज़मर्रा के उपयोग के सामान</p></header>
-<main class="wrap"><h2>हमारे उत्पाद</h2><div id="products" class="grid"><p class="muted">उत्पाद लोड हो रहे हैं…</p></div></main>
-<footer class="foot">फड़ बाजार चौराहा, तापड़िया चक्की के पीछे, बीकानेर · समय: सुबह 9 से रात 9 बजे</footer>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;background:#f7f7f7;color:#222}
+.head{background:#fff;padding:18px;text-align:center;border-bottom:1px solid #ddd}
+.head h1{margin:0;color:#d35400}
+.wrap{max-width:1100px;margin:24px auto;padding:0 16px}
+.categories{display:flex;gap:10px;overflow-x:auto;padding:12px 0 18px}
+.categories button{width:auto;white-space:nowrap;padding:10px 16px;border:1px solid #ddd;border-radius:20px;background:white;color:#333;cursor:pointer;font-size:14px}
+.categories button.active{background:#d35400;color:white;border-color:#d35400}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
+.card{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;box-shadow:0 2px 8px #0000000a}
+.card img{width:100%;height:190px;object-fit:contain;background:#fff}
+.card h3{font-size:17px}
+.price{font-weight:bold;color:#d35400}
+.category-label{font-size:13px;color:#666}
+.muted{color:#666;text-align:center;padding:30px}
+.foot{text-align:center;padding:25px;color:#666}
+</style>
+</head>
+
+<body>
+
+<header class="head">
+<h1>अपनी सस्ती दुकान</h1>
+<p>घर और रोज़मर्रा के उपयोग के सामान</p>
+</header>
+
+<main class="wrap">
+
+<h2>हमारे उत्पाद</h2>
+
+<div id="categories" class="categories"></div>
+
+<div id="products" class="grid">
+<p class="muted">उत्पाद लोड हो रहे हैं…</p>
+</div>
+
+</main>
+
+<footer class="foot">
+फड़ बाजार चौराहा, तापड़िया चक्की के पीछे, बीकानेर · समय: सुबह 9 से रात 9 बजे
+</footer>
+
 <script>
-(async()=>{const root=document.get.getElementById;})();
-(async()=>{const el=document.getElementById('products');try{const r=await fetch('/api/products');const data=await r.json();if(!data.products?.length){el.innerHTML='<p class="muted">अभी कोई उत्पाद जोड़ा नहीं गया है।</p>';return;}el.innerHTML=data.products.map(p=>`<article class="card"><img src="${p.image}" alt=""><h3>${escapeHtml(p.name)}</h3><p class="price">${p.price? '₹'+escapeHtml(p.price):''}</p></article>`).join('');}catch(e){el.innerHTML='<p class="muted">उत्पाद अभी लोड नहीं हो पाए।</p>';}})();
-function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
-</script></body></html>
+const el = document.getElementById('products');
+const categoryBox = document.getElementById('categories');
+
+let allProducts = [];
+let selectedCategory = 'all';
+
+async function loadProducts(){
+try{
+const r = await fetch('/api/products');
+const data = await r.json();
+
+allProducts = data.products || [];
+
+if(!allProducts.length){
+el.innerHTML = '<p class="muted">अभी कोई उत्पाद जोड़ा नहीं गया है।</p>';
+categoryBox.innerHTML = '';
+return;
+}
+
+showCategories();
+showProducts();
+
+}catch(e){
+el.innerHTML = '<p class="muted">उत्पाद अभी लोड नहीं हो पाए।</p>';
+}
+}
+
+function showCategories(){
+
+categoryBox.innerHTML = '';
+
+const categories = [
+'all',
+...new Set(
+allProducts.map(p => p.category).filter(c => c && c.trim())
+)
+];
+
+categories.forEach(category => {
+
+const btn = document.createElement('button');
+
+btn.textContent = category === 'all' ? 'सभी उत्पाद' : category;
+
+if(selectedCategory === category){
+btn.classList.add('active');
+}
+
+btn.addEventListener('click', () => {
+selectedCategory = category;
+showCategories();
+showProducts();
+});
+
+categoryBox.appendChild(btn);
+
+});
+
+}
+
+function showProducts(){
+
+const products = selectedCategory === 'all'
+? allProducts
+: allProducts.filter(p => p.category === selectedCategory);
+
+el.innerHTML = '';
+
+if(!products.length){
+el.innerHTML = '<p class="muted">इस Category में अभी कोई Product नहीं है।</p>';
+return;
+}
+
+products.forEach(p => {
+
+const card = document.createElement('article');
+card.className = 'card';
+
+const img = document.createElement('img');
+img.src = p.image;
+img.alt = p.name || 'Product';
+
+const name = document.createElement('h3');
+name.textContent = p.name || '';
+
+const price = document.createElement('p');
+price.className = 'price';
+price.textContent = p.price ? '₹' + p.price : '';
+
+const category = document.createElement('p');
+category.className = 'category-label';
+category.textContent = p.category || '';
+
+card.append(img,name,price,category);
+el.appendChild(card);
+
+});
+
+}
+
+loadProducts();
+</script>
+
+</body>
+</html>
