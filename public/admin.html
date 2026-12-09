@@ -1,25 +1,41 @@
 
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>दुकान Admin</title>
+<title>Apni Sasti Dukan - Admin</title>
 <style>
-body{font-family:Arial;margin:0;background:#f5f5f5;color:#222}
-.wrap{max-width:850px;margin:25px auto;padding:16px}
+*{box-sizing:border-box}
+body{font-family:Arial,sans-serif;margin:0;background:#f5f5f5;color:#222}
+.wrap{max-width:1000px;margin:25px auto;padding:16px}
 .panel{background:white;padding:20px;border-radius:12px;margin-bottom:18px}
-input,select,button{box-sizing:border-box;padding:11px;margin:6px 0;width:100%;font-size:16px}
+input,select,button{box-sizing:border-box;padding:11px;margin:6px 0;font-size:15px}
+input,select{width:100%;border:1px solid #ccc;border-radius:6px}
 button{background:#d35400;color:white;border:0;border-radius:6px;cursor:pointer}
-.item{display:flex;gap:12px;align-items:center;border-top:1px solid #ddd;padding:10px;flex-wrap:wrap}
-.item img{width:65px;height:65px;object-fit:contain}
-.item button{width:auto;padding:8px}
+.item{border-top:1px solid #ddd;padding:14px 0}
+.item img{width:65px;height:65px;object-fit:contain;vertical-align:middle}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions button{width:auto}
+.green{background:#16834a}
+.dark{background:#333}
 .hidden{display:none}
+.muted{color:#666}
+.order{border:1px solid #ddd;padding:15px;border-radius:9px;margin:12px 0}
+.order h3{margin-top:0}
+.details{line-height:1.7;overflow-wrap:anywhere}
+.status{font-weight:bold;color:#d35400}
+@media print{
+body{background:white}
+body *{visibility:hidden}
+#printArea,#printArea *{visibility:visible}
+#printArea{position:absolute;left:0;top:0;width:100%;padding:20px}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-<h1>अपनी सस्ती दुकान – Admin</h1>
+<h1>Apni Sasti Dukan - Admin</h1>
 
 <section id="login" class="panel">
 <h2>Admin Login</h2>
@@ -28,9 +44,11 @@ button{background:#d35400;color:white;border:0;border-radius:6px;cursor:pointer}
 <p id="loginmsg"></p>
 </section>
 
-<section id="app" class="panel hidden">
+<section id="app" class="hidden">
+
+<div class="panel">
 <button onclick="logout()">Logout</button>
-<h2>उत्पाद जोड़ें / बदलें</h2>
+<h2>Product Management</h2>
 
 <input id="name" placeholder="Product name">
 <input id="price" placeholder="Price (₹)">
@@ -52,149 +70,248 @@ button{background:#d35400;color:white;border:0;border-radius:6px;cursor:pointer}
 <label>Product Photo</label>
 <input id="photo" type="file" accept="image/*">
 
-<button onclick="save()">Save product</button>
+<button onclick="save()">Save Product</button>
 <p id="msg"></p>
-
 <h2>Products</h2>
 <div id="list"></div>
+</div>
+
+<div class="panel">
+<h2>Customer Orders</h2>
+<button onclick="loadOrders()">Refresh Orders</button>
+<p id="orderMsg" class="muted"></p>
+<div id="orders"></div>
+</div>
+
 </section>
 </div>
 
-<script>
-let editing=null, products=[];
+<div id="printArea" style="display:none"></div>
 
-const $ = id => document.getElementById(id);
+<script>
+let editing=null,products=[],orders=[];
+const $=id=>document.getElementById(id);
+
+function esc(s){
+return String(s??'').replace(/[&<>"']/g,c=>({
+'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+}[c]));
+}
 
 async function login(){
- let r=await fetch('/api/login',{
-  method:'POST',
-  headers:{'content-type':'application/json'},
-  body:JSON.stringify({password:$('password').value})
- });
- let d=await r.json();
- $('loginmsg').textContent=d.error||'';
- if(r.ok){
-  $('login').classList.add('hidden');
-  $('app').classList.remove('hidden');
-  load();
- }
+let r=await fetch('/api/login',{
+method:'POST',
+headers:{'content-type':'application/json'},
+body:JSON.stringify({password:$('password').value})
+});
+let d=await r.json();
+$('loginmsg').textContent=d.error||'';
+if(r.ok){
+$('login').classList.add('hidden');
+$('app').classList.remove('hidden');
+load();
+loadOrders();
+}
 }
 
 async function logout(){
- await fetch('/api/logout',{method:'POST'});
- location.reload();
+await fetch('/api/logout',{method:'POST'});
+location.reload();
 }
 
 async function load(){
- let r=await fetch('/api/products');
- let d=await r.json();
- products=d.products||[];
+let r=await fetch('/api/products');
+let d=await r.json();
+products=d.products||[];
 
- $('list').innerHTML=products.map(p=>`
- <div class="item">
- <img src="${p.image}">
- <div>
- <b>${esc(p.name)}</b><br>
- ₹${esc(p.price||'')}<br>
- Category: ${esc(p.category||'Not selected')}
- </div>
- <button onclick="edit('${p.id}')">Edit</button>
- <button onclick="del('${p.id}')">Delete</button>
- </div>
- `).join('')||'अभी कोई उत्पाद नहीं है।';
-}
-
-function esc(s){
- return String(s??'').replace(/[&<>"']/g,c=>({
- '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
- }[c]));
+$('list').innerHTML=products.map(p=>`
+<div class="item">
+<img src="${esc(p.image)}" alt="">
+<div><b>${esc(p.name)}</b><br>
+₹${esc(p.price||'')}<br>
+Category: ${esc(p.category||'Not selected')}</div>
+<button onclick="edit('${esc(p.id)}')">Edit</button>
+<button onclick="del('${esc(p.id)}')">Delete</button>
+</div>
+`).join('')||'No products added yet.';
 }
 
 function edit(id){
- let p=products.find(x=>x.id===id);
- if(!p)return;
- editing=id;
- $('name').value=p.name;
- $('price').value=p.price||'';
- $('category').value=p.category||'';
- $('photo').value='';
- $('msg').textContent='बदलाव करके Save दबाएँ।';
- window.scrollTo({top:0,behavior:'smooth'});
+let p=products.find(x=>x.id===id);
+if(!p)return;
+editing=id;
+$('name').value=p.name;
+$('price').value=p.price||'';
+$('category').value=p.category||'';
+$('photo').value='';
+$('msg').textContent='Update the details and click Save Product.';
+window.scrollTo({top:0,behavior:'smooth'});
 }
 
 async function save(){
- let n=$('name').value.trim();
- let pr=$('price').value.trim();
- let cat=$('category').value;
- let f=$('photo').files[0];
+let n=$('name').value.trim();
+let pr=$('price').value.trim();
+let cat=$('category').value;
+let f=$('photo').files[0];
 
- if(!n){$('msg').textContent='Product name लिखें';return;}
- if(!cat){$('msg').textContent='Category चुनें';return;}
+if(!n){$('msg').textContent='Enter product name';return}
+if(!cat){$('msg').textContent='Select category';return}
 
- let image='';
+let image='';
+if(f){
+if(f.size>3*1024*1024){
+$('msg').textContent='Image must be smaller than 3 MB';return;
+}
+image=await new Promise((res,rej)=>{
+let rd=new FileReader();
+rd.onload=()=>res(rd.result);
+rd.onerror=rej;
+rd.readAsDataURL(f);
+});
+}
 
- if(f){
-  if(f.size>3*1024*1024){
-   $('msg').textContent='Image 3 MB से छोटी रखें';
-   return;
-  }
-  image=await new Promise((res,rej)=>{
-   let rd=new FileReader();
-   rd.onload=()=>res(rd.result);
-   rd.onerror=rej;
-   rd.readAsDataURL(f);
-  });
- }
+let old=products.find(x=>x.id===editing);
+if(!image&&old)image=old.image;
+if(!image){$('msg').textContent='Select product photo';return}
 
- let old=products.find(x=>x.id===editing);
- if(!image&&old)image=old.image;
+let r=await fetch('/api/products',{
+method:editing?'PUT':'POST',
+headers:{'content-type':'application/json'},
+body:JSON.stringify({id:editing,name:n,price:pr,category:cat,image})
+});
+let d=await r.json();
+$('msg').textContent=d.error||'Saved successfully';
 
- if(!image){
-  $('msg').textContent='Product photo चुनें';
-  return;
- }
-
- let r=await fetch('/api/products',{
-  method:editing?'PUT':'POST',
-  headers:{'content-type':'application/json'},
-  body:JSON.stringify({
-   id:editing,
-   name:n,
-   price:pr,
-   category:cat,
-   image:image
-  })
- });
-
- let d=await r.json();
- $('msg').textContent=d.error||'Save हो गया';
-
- if(r.ok){
-  editing=null;
-  $('name').value='';
-  $('price').value='';
-  $('category').value='';
-  $('photo').value='';
-  await load();
- }
+if(r.ok){
+editing=null;
+$('name').value='';
+$('price').value='';
+$('category').value='';
+$('photo').value='';
+await load();
+}
 }
 
 async function del(id){
- if(!confirm('इस product को delete करें?'))return;
- let r=await fetch('/api/products?id='+encodeURIComponent(id),{
-  method:'DELETE'
- });
- let d=await r.json();
- $('msg').textContent=d.error||'Delete हो गया';
- load();
+if(!confirm('Delete this product?'))return;
+let r=await fetch('/api/products?id='+encodeURIComponent(id),{method:'DELETE'});
+let d=await r.json();
+$('msg').textContent=d.error||'Deleted';
+load();
+}
+
+async function loadOrders(){
+$('orderMsg').textContent='Loading orders...';
+try{
+let r=await fetch('/api/orders');
+let d=await r.json();
+if(!r.ok)throw Error(d.error||'Could not load orders');
+orders=d.orders||[];
+$('orderMsg').textContent=orders.length
+?orders.length+' order(s) found.'
+:'No customer orders yet.';
+renderOrders();
+}catch(e){
+$('orderMsg').textContent=e.message;
+}
+}
+
+function renderOrders(){
+$('orders').innerHTML=orders.map(o=>{
+let location=o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner';
+let items=(o.items||[]).map(i=>`
+<div>${esc(i.name)} × ${Number(i.quantity)} — ₹${Number(i.price)*Number(i.quantity)}</div>
+`).join('');
+
+return `<div class="order">
+<h3>Order #${esc(o.id)}</h3>
+<div class="details">
+<b>Customer:</b> ${esc(o.customer_name)}<br>
+<b>Phone:</b> ${esc(o.phone)}<br>
+<b>Email:</b> ${esc(o.email||'Not provided')}<br>
+<b>Address:</b> ${esc(o.address)}<br>
+<b>Area:</b> ${esc(o.area||'Not provided')}<br>
+<b>City:</b> ${esc(o.city)}, ${esc(o.state)}<br>
+<b>PIN Code:</b> ${esc(o.pincode)}<br>
+<b>Landmark:</b> ${esc(o.landmark||'Not provided')}<br>
+<b>Delivery:</b> ${location}<br>
+<b>Order Date:</b> ${new Date(o.created_at).toLocaleString()}<br>
+<b>Status:</b> <span class="status">${esc(o.status)}</span>
+</div>
+<h4>Products</h4>
+${items}
+<p><b>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</b></p>
+<p class="muted">Courier charges are payable separately by the customer.</p>
+<div class="actions">
+<button onclick="makePDF('${esc(o.id)}')">Save Order PDF</button>
+<button class="green" onclick="sendWhatsApp('${esc(o.id)}')">WhatsApp Customer</button>
+</div>
+</div>`;
+}).join('');
+}
+
+function makePDF(id){
+const o=orders.find(x=>x.id===id);
+if(!o)return;
+
+const items=(o.items||[]).map(i=>`
+<tr>
+<td>${esc(i.name)}</td>
+<td>${Number(i.quantity)}</td>
+<td>₹${Number(i.price).toLocaleString('en-IN')}</td>
+<td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td>
+</tr>`).join('');
+
+$('printArea').innerHTML=`
+<div style="font-family:Arial;color:#222">
+<h1>Apni Sasti Dukan</h1>
+<h2>Customer Order</h2>
+<p><b>Order ID:</b> ${esc(o.id)}</p>
+<p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p>
+<hr>
+<h3>Customer Details</h3>
+<p><b>Name:</b> ${esc(o.customer_name)}</p>
+<p><b>Phone:</b> ${esc(o.phone)}</p>
+<p><b>Email:</b> ${esc(o.email||'Not provided')}</p>
+<h3>Delivery Address</h3>
+<p>${esc(o.address)}, ${esc(o.area||'')}</p>
+<p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p>
+<p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p>
+<p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p>
+<h3>Order Items</h3>
+<table border="1" cellspacing="0" cellpadding="9" width="100%">
+<tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>
+${items}
+</table>
+<h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2>
+<p>Courier charges will be paid separately by the customer.</p>
+<p>Payment will be coordinated through WhatsApp.</p>
+</div>`;
+
+$('printArea').style.display='block';
+window.print();
+$('printArea').style.display='none';
+}
+
+function sendWhatsApp(id){
+const o=orders.find(x=>x.id===id);
+if(!o)return;
+const phone=String(o.phone).replace(/\D/g,'');
+if(!phone){alert('Customer phone number is missing.');return}
+
+const message=
+`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;
+
+window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');
 }
 
 fetch('/api/me').then(r=>{
- if(r.ok){
-  $('login').classList.add('hidden');
-  $('app').classList.remove('hidden');
-  load();
- }
+if(r.ok){
+$('login').classList.add('hidden');
+$('app').classList.remove('hidden');
+load();
+loadOrders();
+}
 });
 </script>
 </body>
