@@ -1,157 +1,391 @@
 
 <!doctype html>
-<html lang="hi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>अपनी सस्ती दुकान</title>
-
+<title>Apni Sasti Dukan</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f7f7f7;color:#222}
-.head{background:#fff;padding:18px;text-align:center;border-bottom:1px solid #ddd}
+.head{background:#fff;padding:16px;text-align:center;border-bottom:1px solid #ddd}
 .head h1{margin:0;color:#d35400}
-.wrap{max-width:1100px;margin:24px auto;padding:0 16px}
+.wrap{max-width:1100px;margin:22px auto;padding:0 16px}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+button,select,input,textarea{font:inherit}
+button{cursor:pointer}
+.lang,.cartbtn{border:0;border-radius:7px;padding:10px 14px;background:#d35400;color:white}
 .categories{display:flex;gap:10px;overflow-x:auto;padding:12px 0 18px}
-.categories button{width:auto;white-space:nowrap;padding:10px 16px;border:1px solid #ddd;border-radius:20px;background:white;color:#333;cursor:pointer;font-size:14px}
+.categories button{white-space:nowrap;padding:10px 16px;border:1px solid #ddd;border-radius:20px;background:white}
 .categories button.active{background:#d35400;color:white;border-color:#d35400}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px}
-.card{background:#fff;border:1px solid #eee;border-radius:12px;padding:12px;box-shadow:0 2px 8px #0000000a}
-.card img{width:100%;height:190px;object-fit:contain;background:#fff}
-.card h3{font-size:17px}
+.card,.panel{background:#fff;border:1px solid #eee;border-radius:12px;padding:14px;box-shadow:0 2px 8px #0000000a}
+.card img{width:100%;height:180px;object-fit:contain}
+.card h3{font-size:17px;min-height:38px}
 .price{font-weight:bold;color:#d35400}
-.category-label{font-size:13px;color:#666}
-.muted{color:#666;text-align:center;padding:30px}
+.card button,.primary{width:100%;padding:11px;border:0;border-radius:7px;background:#d35400;color:#fff;margin-top:8px}
+.card .buy{background:#333}
+.muted{color:#666;text-align:center;padding:25px}
+.panel{margin:18px 0}
+.panel h2{margin-top:0}
+.hidden{display:none!important}
+.cartline{display:flex;gap:12px;align-items:center;border-bottom:1px solid #eee;padding:12px 0}
+.cartline img{width:65px;height:65px;object-fit:contain}
+.cartline .info{flex:1;min-width:120px}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{padding:5px 11px;border:1px solid #ddd;background:white;border-radius:5px}
+.formgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+input,select,textarea{width:100%;padding:12px;border:1px solid #ccc;border-radius:6px;margin-top:5px}
+label{font-size:14px;font-weight:bold}
+.full{grid-column:1/-1}
+.notice{background:#fff5e9;border:1px solid #f0d1ae;padding:12px;border-radius:8px;line-height:1.6}
+.total{font-size:20px;font-weight:bold;color:#d35400}
 .foot{text-align:center;padding:25px;color:#666}
+@media(max-width:600px){.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.cartline{flex-wrap:wrap}}
 </style>
 </head>
-
 <body>
 
 <header class="head">
-<h1>अपनी सस्ती दुकान</h1>
-<p>घर और रोज़मर्रा के उपयोग के सामान</p>
+<div class="topbar" style="max-width:1100px;margin:auto">
+<div>
+<h1>Apni Sasti Dukan</h1>
+<p id="tagline">Affordable products for everyday needs</p>
+</div>
+<div>
+<button class="lang" id="languageBtn" onclick="toggleLanguage()">हिंदी</button>
+<button class="cartbtn" onclick="openCart()">Cart (<span id="cartCount">0</span>)</button>
+</div>
+</div>
 </header>
 
 <main class="wrap">
 
-<h2>हमारे उत्पाद</h2>
-
+<section id="shop">
+<h2 id="productsHeading">Our Products</h2>
 <div id="categories" class="categories"></div>
+<div id="products" class="grid"><p class="muted">Loading products...</p></div>
+</section>
 
-<div id="products" class="grid">
-<p class="muted">उत्पाद लोड हो रहे हैं…</p>
+<section id="cartSection" class="panel hidden">
+<h2 id="cartHeading">Your Shopping Cart</h2>
+<div id="cartItems"></div>
+<p id="subtotalText">Subtotal: ₹0</p>
+<div class="notice" id="minimumNotice">
+Minimum order: ₹500 for Bikaner local and ₹1,000 for other locations.
+Courier charges will be paid separately by the customer.
 </div>
+<p><button class="primary" onclick="showCheckout()" id="checkoutBtn">Proceed to Checkout</button></p>
+<button onclick="backToShop()" id="continueBtn" style="padding:10px">Continue Shopping</button>
+</section>
+
+<section id="checkoutSection" class="panel hidden">
+<h2 id="checkoutHeading">Customer & Delivery Details</h2>
+<form id="orderForm">
+<div class="formgrid">
+<div><label for="customer_name" id="nameLabel">Full Name *</label><input id="customer_name" maxlength="100" required></div>
+<div><label for="phone" id="phoneLabel">Mobile Number *</label><input id="phone" type="tel" maxlength="25" required></div>
+<div><label for="email" id="emailLabel">Email (Optional)</label><input id="email" type="email" maxlength="150"></div>
+<div><label for="delivery_location" id="locationLabel">Delivery Location *</label>
+<select id="delivery_location" required onchange="updateMinimum()">
+<option value="bikaner">Bikaner Local</option>
+<option value="other">Outside Bikaner</option>
+</select></div>
+<div class="full"><label for="address" id="addressLabel">House / Flat / Building *</label><input id="address" maxlength="300" required></div>
+<div><label for="area" id="areaLabel">Area / Street / Village</label><input id="area" maxlength="200"></div>
+<div><label for="landmark" id="landmarkLabel">Landmark (Optional)</label><input id="landmark" maxlength="200"></div>
+<div><label for="city" id="cityLabel">City *</label><input id="city" maxlength="100" required></div>
+<div><label for="state" id="stateLabel">State *</label><input id="state" maxlength="100" required></div>
+<div><label for="pincode" id="pincodeLabel">PIN Code *</label><input id="pincode" maxlength="15" required></div>
+</div>
+<div class="notice" style="margin-top:16px">
+<p id="minimumCheckout">Minimum order: ₹500 for Bikaner Local.</p>
+<p id="courierNotice"><b>Courier charges will be paid by the customer separately.</b></p>
+<p id="paymentNotice">Payment details will be shared with you on WhatsApp after order submission. No online payment is collected on this website.</p>
+</div>
+<p class="total"><span id="totalLabel">Order Subtotal:</span> ₹<span id="checkoutTotal">0</span></p>
+<button class="primary" type="submit" id="submitBtn">Submit Order</button>
+<p id="orderMessage" role="status"></p>
+</form>
+</section>
+
+<section id="successSection" class="panel hidden">
+<h2 id="successHeading">Order Submitted Successfully!</h2>
+<p id="successText">Your order has been received. We will contact you on your mobile number for payment details.</p>
+<p><b>Order ID: <span id="orderId"></span></b></p>
+<button class="primary" onclick="backToShop()" id="homeBtn">Continue Shopping</button>
+</section>
 
 </main>
 
 <footer class="foot">
-फड़ बाजार चौराहा, तापड़िया चक्की के पीछे, बीकानेर · समय: सुबह 9 से रात 9 बजे
+<p id="footerAddress">Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner</p>
+<p id="footerHours">Opening Hours: 9 AM to 9 PM</p>
 </footer>
 
 <script>
-const el = document.getElementById('products');
-const categoryBox = document.getElementById('categories');
+const $ = id => document.getElementById(id);
+let allProducts=[];
+let selectedCategory='all';
+let cart={};
+let lang='en';
 
-let allProducts = [];
-let selectedCategory = 'all';
+const words={
+en:{
+tagline:"Affordable products for everyday needs",products:"Our Products",all:"All Products",
+cart:"Your Shopping Cart",empty:"Your cart is empty.",checkout:"Proceed to Checkout",
+continue:"Continue Shopping",minimum:"Minimum order: ₹500 for Bikaner Local and ₹1,000 for other locations.",
+courier:"Courier charges will be paid by the customer separately.",
+payment:"Payment details will be shared with you on WhatsApp after order submission. No online payment is collected on this website.",
+name:"Full Name *",phone:"Mobile Number *",email:"Email (Optional)",location:"Delivery Location *",
+address:"House / Flat / Building *",area:"Area / Street / Village",landmark:"Landmark (Optional)",
+city:"City *",state:"State *",pincode:"PIN Code *",total:"Order Subtotal:",
+submit:"Submit Order",success:"Order Submitted Successfully!",
+successText:"Your order has been received. We will contact you on your mobile number for payment details.",
+home:"Continue Shopping",load:"Loading products...",noProducts:"No products available yet.",
+add:"Add to Cart",buy:"Buy Now",subtotal:"Subtotal:",choose:"Select a category",
+bikaner:"Bikaner Local",other:"Outside Bikaner",minB:"Minimum order amount is ₹500 for Bikaner.",
+minO:"Minimum order amount is ₹1,000 for other locations.",sending:"Submitting order...",
+failed:"Could not submit order. Please try again.",emptyError:"Your cart is empty.",
+added:"Added to cart."
+},
+hi:{
+tagline:"रोज़मर्रा के उपयोग के किफायती सामान",products:"हमारे उत्पाद",all:"सभी उत्पाद",
+cart:"आपकी शॉपिंग कार्ट",empty:"आपकी कार्ट खाली है।",checkout:"चेकआउट करें",
+continue:"खरीदारी जारी रखें",minimum:"बीकानेर लोकल के लिए न्यूनतम ₹500 और अन्य स्थानों के लिए ₹1,000 का ऑर्डर।",
+courier:"कूरियर चार्ज ग्राहक को अलग से देना होगा।",
+payment:"ऑर्डर के बाद पेमेंट की जानकारी WhatsApp पर दी जाएगी। वेबसाइट पर ऑनलाइन पेमेंट नहीं होगा।",
+name:"पूरा नाम *",phone:"मोबाइल नंबर *",email:"ईमेल (वैकल्पिक)",location:"डिलीवरी स्थान *",
+address:"मकान / फ्लैट / बिल्डिंग *",area:"इलाका / सड़क / गाँव",landmark:"लैंडमार्क (वैकल्पिक)",
+city:"शहर *",state:"राज्य *",pincode:"पिन कोड *",total:"ऑर्डर सबटोटल:",
+submit:"ऑर्डर सबमिट करें",success:"ऑर्डर सफलतापूर्वक सबमिट हो गया!",
+successText:"आपका ऑर्डर मिल गया है। पेमेंट की जानकारी के लिए हम आपसे संपर्क करेंगे।",
+home:"खरीदारी जारी रखें",load:"उत्पाद लोड हो रहे हैं...",noProducts:"अभी कोई उत्पाद उपलब्ध नहीं है।",
+add:"कार्ट में जोड़ें",buy:"अभी खरीदें",subtotal:"सबटोटल:",choose:"कैटेगरी चुनें",
+bikaner:"बीकानेर लोकल",other:"बीकानेर के बाहर",minB:"बीकानेर के लिए न्यूनतम ऑर्डर ₹500 है।",
+minO:"अन्य स्थानों के लिए न्यूनतम ऑर्डर ₹1,000 है।",sending:"ऑर्डर सबमिट हो रहा है...",
+failed:"ऑर्डर सबमिट नहीं हो पाया। दोबारा कोशिश करें।",emptyError:"आपकी कार्ट खाली है।",
+added:"कार्ट में जोड़ दिया गया।"
+}
+};
+
+function t(key){return words[lang][key]||words.en[key]||key}
+function money(n){return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
+function priceOf(p){return Number(String(p.price||"0").replace(/[₹,\s]/g,""))||0}
 
 async function loadProducts(){
 try{
-const r = await fetch('/api/products');
-const data = await r.json();
-
-allProducts = data.products || [];
-
-if(!allProducts.length){
-el.innerHTML = '<p class="muted">अभी कोई उत्पाद जोड़ा नहीं गया है।</p>';
-categoryBox.innerHTML = '';
-return;
-}
-
+const r=await fetch('/api/products');
+const d=await r.json();
+if(!r.ok)throw Error();
+allProducts=d.products||[];
 showCategories();
 showProducts();
-
-}catch(e){
-el.innerHTML = '<p class="muted">उत्पाद अभी लोड नहीं हो पाए।</p>';
-}
+}catch(e){$('products').innerHTML='<p class="muted">Products could not be loaded.</p>'}
 }
 
 function showCategories(){
-
-categoryBox.innerHTML = '';
-
-const categories = [
-'all',
-...new Set(
-allProducts.map(p => p.category).filter(c => c && c.trim())
-)
-];
-
-categories.forEach(category => {
-
-const btn = document.createElement('button');
-
-btn.textContent = category === 'all' ? 'सभी उत्पाद' : category;
-
-if(selectedCategory === category){
-btn.classList.add('active');
-}
-
-btn.addEventListener('click', () => {
-selectedCategory = category;
-showCategories();
-showProducts();
+const box=$('categories');
+box.innerHTML='';
+const cats=['all',...new Set(allProducts.map(p=>p.category).filter(Boolean))];
+cats.forEach(c=>{
+const b=document.createElement('button');
+b.textContent=c==='all'?t('all'):c;
+if(selectedCategory===c)b.classList.add('active');
+b.onclick=()=>{selectedCategory=c;showCategories();showProducts()};
+box.appendChild(b);
 });
-
-categoryBox.appendChild(btn);
-
-});
-
 }
 
 function showProducts(){
-
-const products = selectedCategory === 'all'
-? allProducts
-: allProducts.filter(p => p.category === selectedCategory);
-
-el.innerHTML = '';
-
-if(!products.length){
-el.innerHTML = '<p class="muted">इस Category में अभी कोई Product नहीं है।</p>';
-return;
+const box=$('products');
+box.innerHTML='';
+const list=selectedCategory==='all'?allProducts:allProducts.filter(p=>p.category===selectedCategory);
+if(!list.length){box.innerHTML='<p class="muted">'+t('noProducts')+'</p>';return}
+list.forEach(p=>{
+const card=document.createElement('article');
+card.className='card';
+const img=document.createElement('img');
+img.src=p.image;img.alt=p.name||'Product';
+const name=document.createElement('h3');name.textContent=p.name||'';
+const price=document.createElement('p');price.className='price';price.textContent='₹'+money(priceOf(p));
+const cat=document.createElement('p');cat.className='muted';cat.style.padding='0';cat.textContent=p.category||'';
+const add=document.createElement('button');add.textContent=t('add');add.onclick=()=>addToCart(p.id);
+const buy=document.createElement('button');buy.className='buy';buy.textContent=t('buy');buy.onclick=()=>{addToCart(p.id,true);openCart()};
+card.append(img,name,price,cat,add,buy);
+box.appendChild(card);
+});
 }
 
-products.forEach(p => {
+function addToCart(id,quiet=false){
+cart[id]=(cart[id]||0)+1;
+updateCartCount();
+if(!quiet)alert(t('added'));
+}
 
-const card = document.createElement('article');
-card.className = 'card';
+function cartProducts(){
+return Object.entries(cart).map(([id,q])=>{
+const p=allProducts.find(x=>x.id===id);
+return p?{...p,quantity:q}:null;
+}).filter(Boolean);
+}
 
-const img = document.createElement('img');
-img.src = p.image;
-img.alt = p.name || 'Product';
+function subtotal(){
+return cartProducts().reduce((sum,p)=>sum+priceOf(p)*p.quantity,0);
+}
 
-const name = document.createElement('h3');
-name.textContent = p.name || '';
+function updateCartCount(){
+$('cartCount').textContent=Object.values(cart).reduce((a,b)=>a+b,0);
+}
 
-const price = document.createElement('p');
-price.className = 'price';
-price.textContent = p.price ? '₹' + p.price : '';
+function openCart(){
+$('shop').classList.add('hidden');
+$('checkoutSection').classList.add('hidden');
+$('successSection').classList.add('hidden');
+$('cartSection').classList.remove('hidden');
+renderCart();
+window.scrollTo(0,0);
+}
 
-const category = document.createElement('p');
-category.className = 'category-label';
-category.textContent = p.category || '';
+function renderCart(){
+const items=cartProducts();
+$('cartItems').innerHTML='';
+if(!items.length){$('cartItems').innerHTML='<p class="muted">'+t('empty')+'</p>'}
+items.forEach(p=>{
+const line=document.createElement('div');line.className='cartline';
+const img=document.createElement('img');img.src=p.image;
+const info=document.createElement('div');info.className='info';
+const title=document.createElement('b');title.textContent=p.name;
+const price=document.createElement('div');price.textContent='₹'+money(priceOf(p))+' each';
+info.append(title,price);
+const qty=document.createElement('div');qty.className='qty';
+const minus=document.createElement('button');minus.textContent='−';minus.onclick=()=>changeQty(p.id,-1);
+const number=document.createElement('span');number.textContent=p.quantity;
+const plus=document.createElement('button');plus.textContent='+';plus.onclick=()=>changeQty(p.id,1);
+qty.append(minus,number,plus);
+const remove=document.createElement('button');remove.textContent='×';remove.onclick=()=>{delete cart[p.id];renderCart();updateCartCount()};
+line.append(img,info,qty,remove);$('cartItems').appendChild(line);
+});
+$('subtotalText').textContent=t('subtotal')+' ₹'+money(subtotal());
+$('checkoutBtn').disabled=!items.length;
+$('checkoutBtn').style.opacity=items.length?1:.5;
+}
 
-card.append(img,name,price,category);
-el.appendChild(card);
+function changeQty(id,delta){
+cart[id]=(cart[id]||0)+delta;
+if(cart[id]<=0)delete cart[id];
+updateCartCount();renderCart();
+}
 
+function showCheckout(){
+if(!cartProducts().length){alert(t('emptyError'));return}
+$('cartSection').classList.add('hidden');
+$('checkoutSection').classList.remove('hidden');
+$('shop').classList.add('hidden');
+$('checkoutTotal').textContent=money(subtotal());
+updateMinimum();
+window.scrollTo(0,0);
+}
+
+function updateMinimum(){
+const loc=$('delivery_location').value;
+const minimum=loc==='bikaner'?500:1000;
+$('minimumCheckout').textContent=loc==='bikaner'?t('minB'):t('minO');
+$('checkoutTotal').textContent=money(subtotal());
+}
+
+function backToShop(){
+$('cartSection').classList.add('hidden');
+$('checkoutSection').classList.add('hidden');
+$('successSection').classList.add('hidden');
+$('shop').classList.remove('hidden');
+window.scrollTo(0,0);
+}
+
+$('orderForm').addEventListener('submit',async e=>{
+e.preventDefault();
+const location=$('delivery_location').value;
+const total=subtotal();
+const minimum=location==='bikaner'?500:1000;
+if(total<minimum){alert(location==='bikaner'?t('minB'):t('minO'));return}
+
+const payload={
+customer_name:$('customer_name').value.trim(),
+phone:$('phone').value.trim(),
+email:$('email').value.trim(),
+address:$('address').value.trim(),
+area:$('area').value.trim(),
+landmark:$('landmark').value.trim(),
+city:$('city').value.trim(),
+state:$('state').value.trim(),
+pincode:$('pincode').value.trim(),
+delivery_location:location,
+items:cartProducts().map(p=>({id:p.id,quantity:p.quantity}))
+};
+
+$('submitBtn').disabled=true;
+$('submitBtn').textContent=t('sending');
+$('orderMessage').textContent='';
+
+try{
+const r=await fetch('/api/orders',{
+method:'POST',
+headers:{'content-type':'application/json'},
+body:JSON.stringify(payload)
+});
+const d=await r.json();
+if(!r.ok)throw Error(d.error||t('failed'));
+cart={};updateCartCount();
+$('cartSection').classList.add('hidden');
+$('checkoutSection').classList.add('hidden');
+$('successSection').classList.remove('hidden');
+$('orderId').textContent=d.order_id;
+$('orderForm').reset();
+window.scrollTo(0,0);
+}catch(err){
+$('orderMessage').textContent=err.message||t('failed');
+}finally{
+$('submitBtn').disabled=false;
+$('submitBtn').textContent=t('submit');
+}
 });
 
+function toggleLanguage(){
+lang=lang==='en'?'hi':'en';
+document.documentElement.lang=lang;
+$('languageBtn').textContent=lang==='en'?'हिंदी':'English';
+$('tagline').textContent=t('tagline');
+$('productsHeading').textContent=t('products');
+$('cartHeading').textContent=t('cart');
+$('checkoutBtn').textContent=t('checkout');
+$('continueBtn').textContent=t('continue');
+$('checkoutHeading').textContent=lang==='en'?'Customer & Delivery Details':'ग्राहक और डिलीवरी विवरण';
+$('nameLabel').textContent=t('name');
+$('phoneLabel').textContent=t('phone');
+$('emailLabel').textContent=t('email');
+$('locationLabel').textContent=t('location');
+$('addressLabel').textContent=t('address');
+$('areaLabel').textContent=t('area');
+$('landmarkLabel').textContent=t('landmark');
+$('cityLabel').textContent=t('city');
+$('stateLabel').textContent=t('state');
+$('pincodeLabel').textContent=t('pincode');
+$('totalLabel').textContent=t('total');
+$('submitBtn').textContent=t('submit');
+$('successHeading').textContent=t('success');
+$('successText').textContent=t('successText');
+$('homeBtn').textContent=t('home');
+$('minimumNotice').textContent=t('minimum')+' '+t('courier');
+$('courierNotice').textContent=t('courier');
+$('paymentNotice').textContent=t('payment');
+$('footerAddress').textContent=lang==='en'?'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner':'फड़ बाजार चौराहा, तापड़िया चक्की के पीछे, बीकानेर';
+$('footerHours').textContent=lang==='en'?'Opening Hours: 9 AM to 9 PM':'समय: सुबह 9 से रात 9 बजे';
+showCategories();showProducts();
+if(!$('cartSection').classList.contains('hidden'))renderCart();
+if(!$('checkoutSection').classList.contains('hidden'))updateMinimum();
 }
 
 loadProducts();
 </script>
-
 </body>
 </html>
