@@ -9,12 +9,14 @@
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,sans-serif;background:#f7f7f7;color:#222}
 .head{background:#fff;padding:16px;text-align:center;border-bottom:1px solid #ddd}
-.head h1{margin:0;color:#d35400}
+.head h1{margin:0;color:#d35400;cursor:pointer}
+.head h1:hover{opacity:.8}
 .wrap{max-width:1100px;margin:22px auto;padding:0 16px}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 button,select,input,textarea{font:inherit}
 button{cursor:pointer}
-.lang,.cartbtn{border:0;border-radius:7px;padding:10px 14px;background:#d35400;color:white}
+.lang,.cartbtn,.homebtn{border:0;border-radius:7px;padding:10px 14px;background:#d35400;color:white}
+.homebtn{background:#333}
 .categories{display:flex;gap:10px;overflow-x:auto;padding:12px 0 18px}
 .categories button{white-space:nowrap;padding:10px 16px;border:1px solid #ddd;border-radius:20px;background:white}
 .categories button.active{background:#d35400;color:white;border-color:#d35400}
@@ -41,7 +43,14 @@ label{font-size:14px;font-weight:bold}
 .notice{background:#fff5e9;border:1px solid #f0d1ae;padding:12px;border-radius:8px;line-height:1.6}
 .total{font-size:20px;font-weight:bold;color:#d35400}
 .foot{text-align:center;padding:25px;color:#666}
-@media(max-width:600px){.formgrid{grid-template-columns:1fr}.full{grid-column:auto}.cartline{flex-wrap:wrap}}
+@media(max-width:600px){
+.formgrid{grid-template-columns:1fr}
+.full{grid-column:auto}
+.cartline{flex-wrap:wrap}
+.head{padding:12px}
+.head .topbar{justify-content:center}
+.head .topbar>div:last-child{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+}
 </style>
 </head>
 <body>
@@ -49,10 +58,11 @@ label{font-size:14px;font-weight:bold}
 <header class="head">
 <div class="topbar" style="max-width:1100px;margin:auto">
 <div>
-<h1>Apni Sasti Dukan</h1>
+<h1 onclick="backToShop()" title="Go to Homepage" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();backToShop()}">Apni Sasti Dukan</h1>
 <p id="tagline">Affordable products for everyday needs</p>
 </div>
 <div>
+<button class="homebtn" id="topHomeBtn" onclick="backToShop()">Home</button>
 <button class="lang" id="languageBtn" onclick="toggleLanguage()">हिंदी</button>
 <button class="cartbtn" onclick="openCart()">Cart (<span id="cartCount">0</span>)</button>
 </div>
@@ -142,7 +152,7 @@ address:"House / Flat / Building *",area:"Area / Street / Village",landmark:"Lan
 city:"City *",state:"State *",pincode:"PIN Code *",total:"Order Subtotal:",
 submit:"Submit Order",success:"Order Submitted Successfully!",
 successText:"Your order has been received. We will contact you on your mobile number for payment details.",
-home:"Continue Shopping",load:"Loading products...",noProducts:"No products available yet.",
+home:"Continue Shopping",topHome:"Home",load:"Loading products...",noProducts:"No products available yet.",
 add:"Add to Cart",buy:"Buy Now",subtotal:"Subtotal:",choose:"Select a category",
 bikaner:"Bikaner Local",other:"Outside Bikaner",minB:"Minimum order amount is ₹500 for Bikaner.",
 minO:"Minimum order amount is ₹1,000 for other locations.",sending:"Submitting order...",
@@ -160,7 +170,7 @@ address:"मकान / फ्लैट / बिल्डिंग *",area:"इ�
 city:"शहर *",state:"राज्य *",pincode:"पिन कोड *",total:"ऑर्डर सबटोटल:",
 submit:"ऑर्डर सबमिट करें",success:"ऑर्डर सफलतापूर्वक सबमिट हो गया!",
 successText:"आपका ऑर्डर मिल गया है। पेमेंट की जानकारी के लिए हम आपसे संपर्क करेंगे।",
-home:"खरीदारी जारी रखें",load:"उत्पाद लोड हो रहे हैं...",noProducts:"अभी कोई उत्पाद उपलब्ध नहीं है।",
+home:"खरीदारी जारी रखें",topHome:"होम",load:"उत्पाद लोड हो रहे हैं...",noProducts:"अभी कोई उत्पाद उपलब्ध नहीं है।",
 add:"कार्ट में जोड़ें",buy:"अभी खरीदें",subtotal:"सबटोटल:",choose:"कैटेगरी चुनें",
 bikaner:"बीकानेर लोकल",other:"बीकानेर के बाहर",minB:"बीकानेर के लिए न्यूनतम ऑर्डर ₹500 है।",
 minO:"अन्य स्थानों के लिए न्यूनतम ऑर्डर ₹1,000 है।",sending:"ऑर्डर सबमिट हो रहा है...",
@@ -289,7 +299,6 @@ window.scrollTo(0,0);
 
 function updateMinimum(){
 const loc=$('delivery_location').value;
-const minimum=loc==='bikaner'?500:1000;
 $('minimumCheckout').textContent=loc==='bikaner'?t('minB'):t('minO');
 $('checkoutTotal').textContent=money(subtotal());
 }
@@ -354,6 +363,7 @@ function toggleLanguage(){
 lang=lang==='en'?'hi':'en';
 document.documentElement.lang=lang;
 $('languageBtn').textContent=lang==='en'?'हिंदी':'English';
+$('topHomeBtn').textContent=t('topHome');
 $('tagline').textContent=t('tagline');
 $('productsHeading').textContent=t('products');
 $('cartHeading').textContent=t('cart');
