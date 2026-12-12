@@ -267,8 +267,51 @@ function renderStock(){
  if(!$('stockTable'))return;
  $('stockTable').innerHTML=products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.category||'-')}</td><td>${Number(p.quantity)||0}</td><td>₹${esc(p.price||'')}</td><td>${Number(p.quantity)<=0?'<span class="out">Out of stock</span>':Number(p.quantity)<=5?'<span style="color:#b36b00">Low stock</span>':'<span class="stock">In stock</span>'}</td></tr>`).join('')||'<tr><td colspan="5">No products found.</td></tr>';
 }
-async function loadSettings(){try{let r=await fetch('/api/settings');let d=await r.json();let s=d.settings||{};let social=JSON.parse(localStorage.getItem('asd_social_links')||'{}');$('settingName').value=s.store_name||'Apni Sasti Dukan';$('settingWhatsApp').value=s.whatsapp||'';$('settingAddress').value=s.address||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner';$('settingHours').value=s.opening_hours||'9 AM to 9 PM';$('settingBanner').value=s.banner_image||'';$('settingInstagram').value=social.instagram||'';$('settingMap').value=social.map||'https://www.google.com/maps/search/?api=1&query=Fad+Bazar+Chauraha%2C+Behind+Tapariya+Chakki%2C+Bikaner';}catch(e){$('settingsMsg').textContent='Could not load settings.';}}
-async function saveSettings(){let data={store_name:$('settingName').value,whatsapp:$('settingWhatsApp').value,address:$('settingAddress').value,opening_hours:$('settingHours').value,banner_image:$('settingBanner').value};try{let r=await fetch('/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});let d=await r.json();if(!r.ok)throw Error(d.error||'Could not save settings');localStorage.setItem('asd_social_links',JSON.stringify({instagram:$('settingInstagram').value.trim(),map:$('settingMap').value.trim()}));$('settingsMsg').textContent='Settings saved successfully!';}catch(e){$('settingsMsg').textContent=e.message||'Could not save settings.';}}
+
+async function loadSettings(){
+  try{
+    let r=await fetch('/api/settings');
+    let d=await r.json();
+    let s=d.settings||{};
+
+    $('settingName').value=s.store_name||'Apni Sasti Dukan';
+    $('settingWhatsApp').value=s.whatsapp||'';
+    $('settingAddress').value=s.address||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner';
+    $('settingHours').value=s.opening_hours||'9 AM to 9 PM';
+    $('settingBanner').value=s.banner_image||'';
+    $('settingInstagram').value=s.instagram||'';
+    $('settingMap').value=s.google_map||'https://share.google/iU7w5dp4GeoPcdL9O';
+  }catch(e){
+    $('settingsMsg').textContent='Could not load settings.';
+  }
+}
+
+async function saveSettings(){
+  let data={
+    store_name:$('settingName').value,
+    whatsapp:$('settingWhatsApp').value,
+    address:$('settingAddress').value,
+    opening_hours:$('settingHours').value,
+    banner_image:$('settingBanner').value,
+    instagram:$('settingInstagram').value.trim(),
+    google_map:$('settingMap').value.trim()
+  };
+
+  try{
+    let r=await fetch('/api/settings',{
+      method:'PUT',
+      headers:{'content-type':'application/json'},
+      body:JSON.stringify(data)
+    });
+
+    let d=await r.json();
+    if(!r.ok)throw Error(d.error||'Could not save settings');
+
+    $('settingsMsg').textContent='Settings saved successfully!';
+  }catch(e){
+    $('settingsMsg').textContent=e.message||'Could not save settings.';
+  }
+}
 async function login(){try{let r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('password').value})});let d=await r.json();$('loginmsg').textContent=d.error||'';if(r.ok)showApp();}catch(e){$('loginmsg').textContent='Login failed. Try again.';}}
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();showPage('dashboard');}
 async function logout(){await fetch('/api/logout',{method:'POST'});location.reload();}
