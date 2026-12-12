@@ -216,14 +216,14 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
       <div class="panel">
         <h3>Purchase Invoice Details</h3>
         <div class="form-grid">
-          <div><label>Supplier</label><select id="purchaseSupplier"><option value="">Select supplier (optional)</option></select></div>
+          <div style="grid-column:1/-1"><label>Supplier (Optional)</label><div class="actions" style="margin-top:0;align-items:center"><select id="purchaseSupplier" style="flex:1;min-width:220px"><option value="">Select supplier (optional)</option></select><button type="button" class="blue" onclick="openPurchaseSupplier()">+ Add Supplier</button></div><p class="small" style="margin:5px 0 0">New supplier? Add name, mobile number and address here without leaving Purchase Entry.</p></div>
           <div><label>Invoice Number</label><input id="purchaseInvoice" placeholder="Supplier invoice number"></div>
           <div><label>Purchase Date</label><input id="purchaseDate" type="date"></div>
           <div><label>Invoice Photo / PDF (max 350 KB)</label><input id="purchaseInvoiceFile" type="file" accept="image/*,.pdf"></div>
         </div>
       </div>
       <div class="panel">
-        <div class="section-title"><h3>Purchased Products</h3><button type="button" class="blue" onclick="addPurchaseRow()">+ Add Product</button></div>
+        <div class="section-title"><h3>Purchased Products</h3><div class="actions" style="margin-top:0"><button type="button" class="blue" onclick="addPurchaseRow()">+ Add Product Row</button><button type="button" class="green" onclick="openQuickProduct()">+ Add New Product</button></div></div>
         <div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Discount ₹</th><th>GST %</th><th>Amount</th><th></th></tr></thead><tbody id="purchaseItems"></tbody></table></div>
         <div class="form-grid">
           <div><label>Other Cost (transport etc.) ₹</label><input id="purchaseOtherCost" type="number" min="0" step="0.01" value="0" oninput="calculatePurchaseTotal()"></div>
@@ -237,6 +237,36 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
         <p id="purchaseMsg"></p>
       </div>
     </section>
+    <div id="purchaseSupplierModal" class="hidden" style="position:fixed;inset:0;background:#10182899;z-index:10000;overflow:auto;padding:20px">
+      <div class="panel" style="max-width:620px;margin:5vh auto">
+        <div class="section-title"><h3>Add Supplier to Purchase</h3><button type="button" class="red" onclick="closePurchaseSupplier()">Close</button></div>
+        <p class="small">Supplier details will be saved and selected automatically for this purchase.</p>
+        <div class="form-grid">
+          <div><label>Supplier / Firm Name *</label><input id="purchaseNewSupplierName" placeholder="Enter supplier name"></div>
+          <div><label>Mobile Number</label><input id="purchaseNewSupplierPhone" type="tel" placeholder="Mobile number"></div>
+          <div><label>Email (Optional)</label><input id="purchaseNewSupplierEmail" type="email" placeholder="Email address"></div>
+          <div><label>Opening Outstanding (₹)</label><input id="purchaseNewSupplierOpening" type="number" min="0" step="0.01" value="0"></div>
+          <div style="grid-column:1/-1"><label>Full Address</label><textarea id="purchaseNewSupplierAddress" rows="2" placeholder="Supplier full address"></textarea></div>
+        </div>
+        <div class="actions"><button type="button" class="green" id="purchaseNewSupplierSave" onclick="savePurchaseSupplier()">Save Supplier & Select</button><button type="button" class="dark" onclick="closePurchaseSupplier()">Cancel</button></div>
+        <p id="purchaseNewSupplierMsg"></p>
+      </div>
+    </div>
+    <div id="quickProductModal" class="hidden" style="position:fixed;inset:0;background:#10182899;z-index:9999;overflow:auto;padding:20px">
+      <div class="panel" style="max-width:620px;margin:5vh auto">
+        <div class="section-title"><h3>Add New Product</h3><button type="button" class="red" onclick="closeQuickProduct()">Close</button></div>
+        <p class="small">Save the new product here. It will be added to your product list and selected in this purchase row with zero opening stock.</p>
+        <div class="form-grid">
+          <div><label>Product Name</label><input id="quickProductName" placeholder="Enter new product name"></div>
+          <div><label>Selling Price (₹)</label><input id="quickProductPrice" type="number" min="0" step="0.01" placeholder="Selling price"></div>
+          <div><label>Category</label><select id="quickProductCategory"><option value="">Select Category</option><option>Home & Kitchen</option><option>Cleaning & Household</option><option>Plastic Items</option><option>Kitchen Tools</option><option>Home Decor</option><option>Storage & Organizers</option><option>Beauty & Personal Care</option><option>Electronics & Accessories</option><option>Trending Products</option><option>Other Products</option></select></div>
+          <div><label>Product Photo</label><input id="quickProductPhoto" type="file" accept="image/*"></div>
+        </div>
+        <div class="actions"><button type="button" class="green" id="quickProductSaveBtn" onclick="saveQuickProduct()">Save Product & Select</button><button type="button" class="dark" onclick="closeQuickProduct()">Cancel</button></div>
+        <p id="quickProductMsg"></p>
+      </div>
+    </div>
+
     <section class="page" id="page-purchaseHistory">
       <div class="page-head"><div><h2>Purchase History</h2><p>Invoices, purchase rates, payments and supplier returns.</p></div><button class="light-btn" onclick="loadPurchases()">Refresh History</button></div>
       <p id="purchaseHistoryMsg" class="muted"></p><div id="purchaseHistoryList"></div>
@@ -423,6 +453,37 @@ function todayISO(){return new Date().toISOString().slice(0,10);}
 function productOptions(selected=''){
   return '<option value="">Choose product</option>'+products.map(p=>`<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)} (Stock: ${Number(p.quantity)||0})</option>`).join('');
 }
+let quickProductTargetRow=null;
+function openQuickProduct(){
+  const rows=[...document.querySelectorAll('#purchaseItems tr')];
+  quickProductTargetRow=rows.length?rows[rows.length-1].id:null;
+  if(!quickProductTargetRow){addPurchaseRow();quickProductTargetRow=[...document.querySelectorAll('#purchaseItems tr')].at(-1)?.id||null;}
+  $('quickProductName').value='';$('quickProductPrice').value='';$('quickProductCategory').value='';$('quickProductPhoto').value='';$('quickProductMsg').textContent='';
+  $('quickProductModal').classList.remove('hidden');$('quickProductName').focus();
+}
+function closeQuickProduct(){$('quickProductModal').classList.add('hidden');}
+async function saveQuickProduct(){
+  const name=$('quickProductName').value.trim(),price=$('quickProductPrice').value.trim(),category=$('quickProductCategory').value,file=$('quickProductPhoto').files[0];
+  if(!name){$('quickProductMsg').textContent='Enter product name.';return;}
+  if(!category){$('quickProductMsg').textContent='Select a category.';return;}
+  if(!file){$('quickProductMsg').textContent='Select product photo.';return;}
+  if(file.size>3*1024*1024){$('quickProductMsg').textContent='Photo must be smaller than 3 MB.';return;}
+  const btn=$('quickProductSaveBtn');btn.disabled=true;btn.textContent='Saving...';
+  try{
+    const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
+    const r=await fetch('/api/products',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,price,category,image,quantity:0})});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not add product.');
+    await load();
+    let target=quickProductTargetRow&&$(quickProductTargetRow);
+    if(!target){addPurchaseRow();target=[...document.querySelectorAll('#purchaseItems tr')].at(-1);}
+    const select=target?.querySelector('.pur-product');
+    if(select){select.innerHTML=productOptions(d.id);select.value=d.id;}
+    $('purchaseMsg').textContent='New product added and selected. Enter purchase quantity and rate.';
+    closeQuickProduct();calculatePurchaseTotal();
+  }catch(e){$('quickProductMsg').textContent=e.message||'Could not add product.';}
+  finally{btn.disabled=false;btn.textContent='Save Product & Select';}
+}
+
 function addPurchaseRow(){
   const id=++purchaseRowCounter,tbody=$('purchaseItems');
   const tr=document.createElement('tr');tr.id='purchase-row-'+id;
@@ -497,6 +558,27 @@ async function savePurchase(){
   }catch(e){$('purchaseMsg').textContent=e.message;}
   finally{btn.disabled=false;btn.textContent='Save Purchase & Add Stock';}
 }
+function openPurchaseSupplier(){
+  ['purchaseNewSupplierName','purchaseNewSupplierPhone','purchaseNewSupplierEmail','purchaseNewSupplierAddress'].forEach(id=>$(id).value='');
+  $('purchaseNewSupplierOpening').value='0';$('purchaseNewSupplierMsg').textContent='';
+  $('purchaseSupplierModal').classList.remove('hidden');$('purchaseNewSupplierName').focus();
+}
+function closePurchaseSupplier(){$('purchaseSupplierModal').classList.add('hidden');}
+async function savePurchaseSupplier(){
+  const payload={name:$('purchaseNewSupplierName').value.trim(),phone:$('purchaseNewSupplierPhone').value.trim(),email:$('purchaseNewSupplierEmail').value.trim(),address:$('purchaseNewSupplierAddress').value.trim(),opening_balance:Number($('purchaseNewSupplierOpening').value)||0};
+  if(!payload.name){$('purchaseNewSupplierMsg').textContent='Please enter supplier name.';return;}
+  if(payload.opening_balance<0){$('purchaseNewSupplierMsg').textContent='Opening outstanding cannot be negative.';return;}
+  const btn=$('purchaseNewSupplierSave');btn.disabled=true;btn.textContent='Saving...';
+  try{
+    const r=await fetch('/api/suppliers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save supplier.');
+    await loadSuppliers();$('purchaseSupplier').value=d.id||'';
+    $('purchaseMsg').textContent='Supplier saved and selected for this purchase.';
+    closePurchaseSupplier();
+  }catch(e){$('purchaseNewSupplierMsg').textContent=e.message||'Could not save supplier.';}
+  finally{btn.disabled=false;btn.textContent='Save Supplier & Select';}
+}
+
 async function loadSuppliers(){
   try{
     const r=await fetch('/api/suppliers'),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load suppliers');
