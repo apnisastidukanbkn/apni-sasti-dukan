@@ -133,7 +133,6 @@ export default {
           return json({ error: "Your cart is empty or invalid." }, 400);
         }
 
-        // Combine duplicate product IDs
         const quantities = new Map();
 
         for (const item of p.items) {
@@ -156,7 +155,6 @@ export default {
         const items = [];
         let subtotal = 0;
 
-        // Check stock and calculate subtotal
         for (const [productId, quantity] of quantities) {
           const product = await env.DB.prepare(
             "SELECT id,name,price,image,quantity FROM products WHERE id=?"
@@ -201,14 +199,12 @@ export default {
           }, 400);
         }
 
-        // Deduct stock
         for (const item of items) {
           const result = await env.DB.prepare(
             "UPDATE products SET quantity=quantity-? WHERE id=? AND quantity>=?"
           ).bind(item.quantity, item.id, item.quantity).run();
 
           if (result.meta.changes !== 1) {
-            // Restore stock already deducted in this order
             for (const done of deductedItems) {
               await env.DB.prepare(
                 "UPDATE products SET quantity=quantity+? WHERE id=?"
@@ -225,7 +221,6 @@ export default {
 
         const id = crypto.randomUUID();
 
-        // Save customer order
         await env.DB.prepare(`
           INSERT INTO orders (
             id,customer_name,phone,email,address,area,city,state,
@@ -260,7 +255,6 @@ export default {
         });
 
       } catch (e) {
-        // Restore stock if order could not be saved
         for (const item of deductedItems) {
           try {
             await env.DB.prepare(
@@ -400,7 +394,6 @@ export default {
       if (p.status === "Cancelled" && order.status !== "Cancelled") {
         const statements = [];
 
-        // Restore stock only if it was deducted and not already restored
         if (Number(order.stock_deducted) === 1 &&
             Number(order.stock_restored) === 0) {
           const items = JSON.parse(order.items_json || "[]");
@@ -441,6 +434,180 @@ export default {
       return json({
         ok: true,
         message: "Order status updated successfully."
+      });
+    }
+
+    // ADMIN: RETAIL BILLING - CREATE BILL
+    if (url.pathname === "/api/retail-bills" && req.method === "POST") {
+      try {
+        const p = await req.json();
+
+        if (!Array.isArray(p.items) ||
+            p.items.length === 0 ||
+            p.items.length > 50) {
+          return json({ error: "Please add products to the bill." }, 400);
+        }
+
+        const quantities = new Map();
+
+        for (const item of p.items) {
+          if (!requireText(item.id, 100)) {
+            return json({ error: "Invalid product in bill." }, 400);
+          }
+
+          const quantity = Number(item.quantity);
+
+          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
+            return json({ error: "Invalid billing quantity." }, 400);
+          }
+
+          quantities.set(
+            item.id,
+            (quantities.get(item.id) || 0) + quantity
+          );
+        }
+
+        const items = [];
+        let subtotal = 0;
+
+        // Read current product details and calculate total on server
+        for (const [productId, quantity] of quantities) {
+          const product = await env.DB.prepare(
+            "SELECT id,name,price,image,quantity FROM products WHERE id=?"
+          ).bind(productId).first();
+
+          if (!product) {
+            return json({ error: "A product in this bill was not found." }, 400);
+          }
+
+          const price = Number(
+            String(product.price).replace(/[₹,\s]/g, "")
+          );
+
+          if (!Number.isFinite(price) || price < 0) {
+            return json({
+              error: `Invalid price for ${product.name}.`
+            }, 400);
+          }
+
+          if (Number(product.quantity) < quantity) {
+            return json({
+              error: `Only ${product.quantity} units of ${product.name} are available.`
+            }, 400);
+          }
+
+          subtotal += price * quantity;
+
+          items.push({
+            id: product.id,
+            name: product.name,
+            price,
+            quantity,
+            image: product.image
+          });
+        }
+
+        const billId = crypto.randomUUID();
+        const createdAt = Date.now();
+        const datePart = new Date(createdAt).toISOString()
+          .slice(0, 10).replace(/-/g, "");
+        const billNumber =
+          `ASD-${datePart}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+
+        const ids = [...quantities.keys()];
+        const caseSql = ids.map(() => "WHEN ? THEN ?").join(" ");
+        const idSql = ids.map(() => "?").join(",");
+        const caseBindings = [];
+
+        for (const [id, quantity] of quantities) {
+          caseBindings.push(id, quantity);
+        }
+
+        // All products are deducted together, or none are deducted.
+        const updateSql = `
+          UPDATE products
+          SET quantity = quantity - CASE id ${caseSql} ELSE 0 END
+          WHERE id IN (${idSql})
+          AND NOT EXISTS (
+            SELECT 1 FROM products
+            WHERE id IN (${idSql})
+            AND quantity < CASE id ${caseSql} ELSE 0 END
+          )
+          AND (
+            SELECT COUNT(*) FROM products WHERE id IN (${idSql})
+          ) = ?
+        `;
+
+        const updateBindings = [
+          ...caseBindings,
+          ...ids,
+          ...ids,
+          ...caseBindings,
+          ...ids,
+          ids.length
+        ];
+
+        const updateStatement = env.DB.prepare(updateSql)
+          .bind(...updateBindings);
+
+        // Insert bill only when the stock update changed every product row.
+        const insertStatement = env.DB.prepare(`
+          INSERT INTO retail_bills
+          (id,bill_number,customer_name,customer_phone,subtotal,items_json,created_at)
+          SELECT ?,?,?,?,?,?,?
+          WHERE changes() = ?
+        `).bind(
+          billId,
+          billNumber,
+          (p.customer_name || "Walk-in Customer").trim().slice(0, 100),
+          (p.customer_phone || "").trim().slice(0, 25),
+          subtotal,
+          JSON.stringify(items),
+          createdAt,
+          ids.length
+        );
+
+        const results = await env.DB.batch([
+          updateStatement,
+          insertStatement
+        ]);
+
+        if (!results[1] || results[1].meta.changes !== 1) {
+          return json({
+            error: "Stock changed or is insufficient. Refresh products and try again."
+          }, 400);
+        }
+
+        return json({
+          ok: true,
+          bill_id: billId,
+          bill_number: billNumber,
+          customer_name: (p.customer_name || "Walk-in Customer").trim(),
+          customer_phone: (p.customer_phone || "").trim(),
+          subtotal,
+          items,
+          created_at: createdAt,
+          message: "Retail bill created successfully."
+        });
+
+      } catch (e) {
+        return json({
+          error: "Could not create retail bill. Please try again."
+        }, 500);
+      }
+    }
+
+    // ADMIN: VIEW RETAIL BILL HISTORY
+    if (url.pathname === "/api/retail-bills" && req.method === "GET") {
+      const { results = [] } = await env.DB.prepare(
+        "SELECT * FROM retail_bills ORDER BY created_at DESC LIMIT 200"
+      ).all();
+
+      return json({
+        bills: results.map(b => ({
+          ...b,
+          items: JSON.parse(b.items_json || "[]")
+        }))
       });
     }
 
