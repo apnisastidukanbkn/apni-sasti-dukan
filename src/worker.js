@@ -312,12 +312,14 @@ export default {
       const p = await req.json();
 
       const allowed = [
-        "store_name",
-        "whatsapp",
-        "address",
-        "opening_hours",
-        "banner_image"
-      ];
+  "store_name",
+  "whatsapp",
+  "address",
+  "opening_hours",
+  "banner_image",
+  "instagram",
+  "google_map"
+];
 
       for (const key of allowed) {
         if (p[key] !== undefined) {
