@@ -307,6 +307,280 @@ export default {
       return json({ error: "Please login as Admin first" }, 401);
     }
 
+    // ADMIN: SUPPLIERS - LIST
+    if (url.pathname === "/api/suppliers" && req.method === "GET") {
+      const { results = [] } = await env.DB.prepare(
+        "SELECT * FROM suppliers ORDER BY name ASC"
+      ).all();
+
+      return json({ suppliers: results });
+    }
+
+    // ADMIN: SUPPLIERS - ADD
+    if (url.pathname === "/api/suppliers" && req.method === "POST") {
+      const p = await req.json();
+
+      if (!requireText(p.name, 200)) {
+        return json({ error: "Supplier name is required." }, 400);
+      }
+
+      const opening = Number(p.opening_balance || 0);
+
+      if (!Number.isFinite(opening) || opening < 0) {
+        return json({ error: "Invalid opening balance." }, 400);
+      }
+
+      const id = crypto.randomUUID();
+
+      await env.DB.prepare(`
+        INSERT INTO suppliers
+        (id,name,phone,email,address,opening_balance,created_at)
+        VALUES (?,?,?,?,?,?,?)
+      `).bind(
+        id,
+        p.name.trim(),
+        String(p.phone || "").trim().slice(0,25),
+        String(p.email || "").trim().slice(0,150),
+        String(p.address || "").trim().slice(0,500),
+        opening,
+        Date.now()
+      ).run();
+
+      return json({ ok: true, id, message: "Supplier added successfully." });
+    }
+
+    // ADMIN: SAVE PURCHASE AND INCREASE STOCK
+    if (url.pathname === "/api/purchases" && req.method === "POST") {
+      try {
+        const p = await req.json();
+
+        if (!requireText(p.purchase_date, 20)) {
+          return json({ error: "Purchase date is required." }, 400);
+        }
+
+        if (!Array.isArray(p.items) || p.items.length === 0 || p.items.length > 50) {
+          return json({ error: "Please add purchase products." }, 400);
+        }
+
+        if (p.supplier_id) {
+          const supplier = await env.DB.prepare(
+            "SELECT id FROM suppliers WHERE id=?"
+          ).bind(p.supplier_id).first();
+
+          if (!supplier) {
+            return json({ error: "Supplier not found." }, 404);
+          }
+        }
+
+        const invoiceFile = String(p.invoice_file || "");
+
+        if (invoiceFile.length > 520000) {
+          return json({ error: "Invoice file is too large." }, 413);
+        }
+
+        const otherCost = Number(p.other_cost || 0);
+        const paid = Number(p.paid_amount || 0);
+
+        if (!Number.isFinite(otherCost) || otherCost < 0 ||
+            !Number.isFinite(paid) || paid < 0) {
+          return json({ error: "Invalid purchase amount." }, 400);
+        }
+
+        const purchaseItems = [];
+        const stockQuantities = new Map();
+
+        let subtotal = 0;
+        let discountTotal = 0;
+        let gstTotal = 0;
+
+        for (const item of p.items) {
+          if (!requireText(item.product_id, 100)) {
+            return json({ error: "Invalid product." }, 400);
+          }
+
+          const quantity = Number(item.quantity);
+          const rate = Number(item.purchase_rate);
+          const sellingPrice = Number(item.selling_price || 0);
+          const discount = Number(item.discount || 0);
+          const gstRate = Number(item.gst_rate || 0);
+
+          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000 ||
+              !Number.isFinite(rate) || rate < 0 ||
+              !Number.isFinite(sellingPrice) || sellingPrice < 0 ||
+              !Number.isFinite(discount) || discount < 0 ||
+              !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
+            return json({ error: "Invalid quantity, rate, discount or GST." }, 400);
+          }
+
+          const product = await env.DB.prepare(
+            "SELECT id,name FROM products WHERE id=?"
+          ).bind(item.product_id).first();
+
+          if (!product) {
+            return json({ error: "Product not found: " + item.product_id }, 404);
+          }
+
+          const gross = quantity * rate;
+
+          if (discount > gross) {
+            return json({ error: "Discount cannot exceed item amount." }, 400);
+          }
+
+          const taxable = gross - discount;
+          const gstAmount = taxable * gstRate / 100;
+          const lineTotal = taxable + gstAmount;
+
+          subtotal += gross;
+          discountTotal += discount;
+          gstTotal += gstAmount;
+
+          stockQuantities.set(
+            product.id,
+            (stockQuantities.get(product.id) || 0) + quantity
+          );
+
+          purchaseItems.push({
+            id: crypto.randomUUID(),
+            product_id: product.id,
+            product_name: product.name,
+            quantity,
+            purchase_rate: rate,
+            selling_price: sellingPrice,
+            discount,
+            gst_rate: gstRate,
+            line_total: lineTotal
+          });
+        }
+
+        const grandTotal = subtotal - discountTotal + gstTotal + otherCost;
+        const balance = grandTotal - paid;
+        const purchaseId = crypto.randomUUID();
+        const createdAt = Date.now();
+
+        const statements = [];
+
+        statements.push(env.DB.prepare(`
+          INSERT INTO purchases (
+            id,supplier_id,invoice_number,purchase_date,invoice_file,
+            subtotal,discount_total,gst_total,other_cost,grand_total,
+            paid_amount,balance_amount,payment_mode,notes,status,
+            stock_added,created_at
+          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        `).bind(
+          purchaseId,
+          p.supplier_id || null,
+          String(p.invoice_number || "").trim().slice(0,100),
+          p.purchase_date,
+          invoiceFile,
+          subtotal,
+          discountTotal,
+          gstTotal,
+          otherCost,
+          grandTotal,
+          paid,
+          balance,
+          String(p.payment_mode || "").trim().slice(0,50),
+          String(p.notes || "").trim().slice(0,1000),
+          "received",
+          1,
+          createdAt
+        ));
+
+        for (const item of purchaseItems) {
+          statements.push(env.DB.prepare(`
+            INSERT INTO purchase_items (
+              id,purchase_id,product_id,product_name,quantity,
+              purchase_rate,selling_price,discount,gst_rate,line_total
+            ) VALUES (?,?,?,?,?,?,?,?,?,?)
+          `).bind(
+            item.id,
+            purchaseId,
+            item.product_id,
+            item.product_name,
+            item.quantity,
+            item.purchase_rate,
+            item.selling_price,
+            item.discount,
+            item.gst_rate,
+            item.line_total
+          ));
+        }
+
+        for (const [productId, quantity] of stockQuantities) {
+          const item = purchaseItems.find(x => x.product_id === productId);
+          statements.push(env.DB.prepare(`
+            UPDATE products
+            SET quantity=quantity+?,
+                price=COALESCE(?,price)
+            WHERE id=?
+          `).bind(
+            quantity,
+            item.selling_price > 0 ? String(item.selling_price) : null,
+            productId
+          ));
+        }
+
+        if (paid > 0 && p.supplier_id) {
+          statements.push(env.DB.prepare(`
+            INSERT INTO supplier_payments (
+              id,supplier_id,purchase_id,amount,payment_mode,
+              payment_date,notes,created_at
+            ) VALUES (?,?,?,?,?,?,?,?)
+          `).bind(
+            crypto.randomUUID(),
+            p.supplier_id,
+            purchaseId,
+            paid,
+            String(p.payment_mode || "").trim(),
+            p.purchase_date,
+            "Payment recorded with purchase",
+            createdAt
+          ));
+        }
+
+        await env.DB.batch(statements);
+
+        return json({
+          ok: true,
+          purchase_id: purchaseId,
+          subtotal,
+          discount_total: discountTotal,
+          gst_total: gstTotal,
+          grand_total: grandTotal,
+          paid_amount: paid,
+          balance_amount: balance,
+          message: "Purchase saved and stock increased successfully."
+        });
+
+      } catch (e) {
+        return json({
+          error: "Could not save purchase. Please check the details and try again."
+        }, 500);
+      }
+    }
+
+    // ADMIN: PURCHASE HISTORY
+    if (url.pathname === "/api/purchases" && req.method === "GET") {
+      const { results = [] } = await env.DB.prepare(`
+        SELECT p.*, s.name AS supplier_name
+        FROM purchases p
+        LEFT JOIN suppliers s ON s.id=p.supplier_id
+        ORDER BY p.created_at DESC
+        LIMIT 200
+      `).all();
+
+      const { results: allItems = [] } = await env.DB.prepare(
+        "SELECT * FROM purchase_items"
+      ).all();
+
+      return json({
+        purchases: results.map(p => ({
+          ...p,
+          items: allItems.filter(i => i.purchase_id === p.id)
+        }))
+      });
+    }
+
     // ADMIN: Save website settings
     if (url.pathname === "/api/settings" && req.method === "PUT") {
       const p = await req.json();
