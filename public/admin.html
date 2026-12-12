@@ -212,16 +212,53 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
     </section>
 
     <section class="page" id="page-purchases">
-      <div class="page-head"><div><h2>Purchase Entry</h2><p>Supplier purchase entry and automatic stock inward.</p></div></div>
-      <div class="notice">This module is planned next. It needs purchase tables and Worker API before it can safely save purchases or increase stock. Existing stock and billing are not changed here.</div>
+      <div class="page-head"><div><h2>Purchase Entry</h2><p>Record supplier invoices and automatically add purchased quantity to shared stock.</p></div><button class="light-btn" onclick="loadPurchaseData()">Refresh Data</button></div>
+      <div class="panel">
+        <h3>Purchase Invoice Details</h3>
+        <div class="form-grid">
+          <div><label>Supplier</label><select id="purchaseSupplier"><option value="">Select supplier (optional)</option></select></div>
+          <div><label>Invoice Number</label><input id="purchaseInvoice" placeholder="Supplier invoice number"></div>
+          <div><label>Purchase Date</label><input id="purchaseDate" type="date"></div>
+          <div><label>Invoice Photo / PDF (max 350 KB)</label><input id="purchaseInvoiceFile" type="file" accept="image/*,.pdf"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="section-title"><h3>Purchased Products</h3><button type="button" class="blue" onclick="addPurchaseRow()">+ Add Product</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Discount ₹</th><th>GST %</th><th>Amount</th><th></th></tr></thead><tbody id="purchaseItems"></tbody></table></div>
+        <div class="form-grid">
+          <div><label>Other Cost (transport etc.) ₹</label><input id="purchaseOtherCost" type="number" min="0" step="0.01" value="0" oninput="calculatePurchaseTotal()"></div>
+          <div><label>Paid Amount ₹</label><input id="purchasePaid" type="number" min="0" step="0.01" value="0"></div>
+          <div><label>Payment Mode</label><select id="purchasePaymentMode"><option value="">Select mode</option><option>Cash</option><option>UPI</option><option>Bank Transfer</option><option>Cheque</option><option>Credit</option><option>Other</option></select></div>
+          <div><label>Notes</label><input id="purchaseNotes" placeholder="Optional notes"></div>
+        </div>
+        <div class="bill-total">Purchase Total: ₹<span id="purchaseGrandTotal">0.00</span></div>
+        <p class="small">Saving a purchase increases product stock automatically. Enter paid amount up to the invoice total.</p>
+        <div class="actions"><button class="green" id="savePurchaseBtn" onclick="savePurchase()">Save Purchase & Add Stock</button><button class="dark" onclick="resetPurchaseForm()">Clear Form</button></div>
+        <p id="purchaseMsg"></p>
+      </div>
     </section>
     <section class="page" id="page-purchaseHistory">
-      <div class="page-head"><div><h2>Purchase History</h2><p>Search past supplier invoices and purchase rates.</p></div></div>
-      <div class="notice">Coming next: purchase history, invoice attachment and product-wise purchase rate history.</div>
+      <div class="page-head"><div><h2>Purchase History</h2><p>Invoices, purchase rates, payments and supplier returns.</p></div><button class="light-btn" onclick="loadPurchases()">Refresh History</button></div>
+      <p id="purchaseHistoryMsg" class="muted"></p><div id="purchaseHistoryList"></div>
     </section>
     <section class="page" id="page-suppliers">
-      <div class="page-head"><div><h2>Suppliers</h2><p>Supplier contact details and outstanding ledger.</p></div></div>
-      <div class="notice">Coming next: supplier records, payments, outstanding balances and purchase returns.</div>
+      <div class="page-head"><div><h2>Suppliers</h2><p>Supplier contacts, payments and outstanding ledger.</p></div><button class="light-btn" onclick="loadSuppliers()">Refresh Suppliers</button></div>
+      <div class="panel">
+        <h3>Add Supplier</h3>
+        <div class="form-grid">
+          <div><label>Supplier Name</label><input id="supplierName" placeholder="Supplier / firm name"></div>
+          <div><label>Mobile Number</label><input id="supplierPhone" type="tel" placeholder="Mobile number"></div>
+          <div><label>Email</label><input id="supplierEmail" type="email" placeholder="Optional email"></div>
+          <div><label>Opening Outstanding ₹</label><input id="supplierOpening" type="number" min="0" step="0.01" value="0"></div>
+          <div class="full"><label>Address</label><input id="supplierAddress" placeholder="Supplier address"></div>
+        </div>
+        <div class="actions"><button onclick="addSupplier()">Save Supplier</button></div><p id="supplierMsg"></p>
+      </div>
+      <div class="panel"><h3>Supplier List</h3><div id="supplierList"></div></div>
+      <div class="panel" id="supplierLedgerPanel">
+        <div class="section-title"><h3 id="supplierLedgerTitle">Supplier Ledger</h3><button class="light-btn" onclick="closeSupplierLedger()">Close</button></div>
+        <div id="supplierLedger"></div>
+      </div>
     </section>
     <section class="page" id="page-reports">
       <div class="page-head"><div><h2>Sales Reports</h2><p>Daily and monthly business performance.</p></div></div>
@@ -250,6 +287,9 @@ function showPage(name){
  $('pageTitle').textContent=pageInfo[name]?.[0]||'Dashboard';$('pageSubtitle').textContent=pageInfo[name]?.[1]||'';
  if(name==='stock')renderStock();
  if(name==='billing')renderBillCart();
+ if(name==='purchases')loadPurchaseData();
+ if(name==='purchaseHistory')loadPurchases();
+ if(name==='suppliers')loadSuppliers();
  window.scrollTo({top:0,behavior:'smooth'});
 }
 function updateDashboard(){
@@ -313,7 +353,7 @@ async function saveSettings(){
   }
 }
 async function login(){try{let r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('password').value})});let d=await r.json();$('loginmsg').textContent=d.error||'';if(r.ok)showApp();}catch(e){$('loginmsg').textContent='Login failed. Try again.';}}
-function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();showPage('dashboard');}
+function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();$('purchaseDate').value=todayISO();showPage('dashboard');}
 async function logout(){await fetch('/api/logout',{method:'POST'});location.reload();}
 async function load(){
  try{let r=await fetch('/api/products');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load products');products=d.products||[];
@@ -341,7 +381,7 @@ function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))ret
 async function createRetailBill(){
  if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
  const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
- try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';renderBillCart();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
+ try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');d.id=d.id||d.bill_id;window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';renderBillCart();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
 }
 function getPrinterConfig(){try{return JSON.parse(localStorage.getItem('asd_printer_settings')||'{"type":"thermal","width":"58","customWidth":58}');}catch(e){return {type:'thermal',width:'58',customWidth:58};}}
 function loadPrinterSettings(){let c=getPrinterConfig();$('printerType').value=c.type||'thermal';$('paperWidth').value=c.width||'58';$('customWidth').value=c.customWidth||58;toggleCustomWidth();}
@@ -377,6 +417,158 @@ function renderOrders(){
 async function updateOrderStatus(id,status){if(status==='Cancelled'&&!confirm('Cancel this order and restore stock?')){await loadOrders();return;}try{let r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});let d=await r.json();if(!r.ok)alert(d.error||'Could not update order');else alert(d.message||'Order status updated');await loadOrders();await load();}catch(e){alert('Could not update order status.');await loadOrders();}}
 function makePDF(id){let o=orders.find(x=>x.id===id);if(!o)return;let items=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.quantity)}</td><td>₹${Number(i.price).toLocaleString('en-IN')}</td><td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td></tr>`).join('');$('printArea').className='a4';$('printArea').innerHTML=`<div style="font-family:Arial;color:#222"><h1>Apni Sasti Dukan</h1><h2>Customer Order</h2><p><b>Order ID:</b> ${esc(o.id)}</p><p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p><hr><h3>Customer Details</h3><p><b>Name:</b> ${esc(o.customer_name)}</p><p><b>Phone:</b> ${esc(o.phone)}</p><p><b>Email:</b> ${esc(o.email||'Not provided')}</p><h3>Delivery Address</h3><p>${esc(o.address)}, ${esc(o.area||'')}</p><p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p><p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p><p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p><p><b>Status:</b> ${esc(o.status)}</p><h3>Order Items</h3><table><tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${items}</table><h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2><p>Courier charges will be paid separately by the customer.</p><p>Payment will be coordinated through WhatsApp.</p></div>`;$('printArea').style.display='block';window.print();$('printArea').style.display='none';}
 function sendWhatsApp(id){let o=orders.find(x=>x.id===id);if(!o)return;let phone=String(o.phone).replace(/\D/g,'');if(!phone){alert('Customer phone number is missing.');return;}let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');}
+
+let suppliers=[],purchases=[],purchaseRowCounter=0,activeSupplierLedger=null;
+function todayISO(){return new Date().toISOString().slice(0,10);}
+function productOptions(selected=''){
+  return '<option value="">Choose product</option>'+products.map(p=>`<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)} (Stock: ${Number(p.quantity)||0})</option>`).join('');
+}
+function addPurchaseRow(){
+  const id=++purchaseRowCounter,tbody=$('purchaseItems');
+  const tr=document.createElement('tr');tr.id='purchase-row-'+id;
+  tr.innerHTML=`<td><select class="pur-product" onchange="calculatePurchaseTotal()">${productOptions()}</select></td>
+    <td><input class="pur-qty" type="number" min="1" step="1" value="1" oninput="calculatePurchaseTotal()"></td>
+    <td><input class="pur-rate" type="number" min="0" step="0.01" value="0" oninput="calculatePurchaseTotal()"></td>
+    <td><input class="pur-selling" type="number" min="0" step="0.01" value="0"></td>
+    <td><input class="pur-discount" type="number" min="0" step="0.01" value="0" oninput="calculatePurchaseTotal()"></td>
+    <td><input class="pur-gst" type="number" min="0" max="100" step="0.01" value="0" oninput="calculatePurchaseTotal()"></td>
+    <td class="pur-line-total">₹0.00</td><td><button type="button" class="red" onclick="removePurchaseRow(${id})">×</button></td>`;
+  tbody.appendChild(tr);calculatePurchaseTotal();
+}
+function removePurchaseRow(id){$('purchase-row-'+id)?.remove();calculatePurchaseTotal();}
+function calculatePurchaseTotal(){
+  let subtotal=0,discount=0,gst=0;
+  document.querySelectorAll('#purchaseItems tr').forEach(tr=>{
+    const q=Number(tr.querySelector('.pur-qty').value)||0;
+    const rate=Number(tr.querySelector('.pur-rate').value)||0;
+    const dis=Number(tr.querySelector('.pur-discount').value)||0;
+    const tax=Number(tr.querySelector('.pur-gst').value)||0;
+    const gross=q*rate, taxable=Math.max(0,gross-dis), taxAmount=taxable*tax/100;
+    subtotal+=gross;discount+=dis;gst+=taxAmount;
+    tr.querySelector('.pur-line-total').textContent='₹'+money(taxable+taxAmount);
+  });
+  const total=subtotal-discount+gst+(Number($('purchaseOtherCost')?.value)||0);
+  if($('purchaseGrandTotal'))$('purchaseGrandTotal').textContent=money(total);
+  return total;
+}
+function resetPurchaseForm(){
+  $('purchaseSupplier').value='';$('purchaseInvoice').value='';$('purchaseDate').value=todayISO();
+  $('purchaseInvoiceFile').value='';$('purchaseOtherCost').value='0';$('purchasePaid').value='0';
+  $('purchasePaymentMode').value='';$('purchaseNotes').value='';$('purchaseItems').innerHTML='';
+  $('purchaseMsg').textContent='';addPurchaseRow();calculatePurchaseTotal();
+}
+async function loadPurchaseData(){
+  await Promise.all([loadSuppliers(),load()]);
+  if(!$('purchaseItems').children.length)addPurchaseRow();
+  if(!$('purchaseDate').value)$('purchaseDate').value=todayISO();
+}
+async function savePurchase(){
+  const rows=[...document.querySelectorAll('#purchaseItems tr')];
+  if(!rows.length){$('purchaseMsg').textContent='Add at least one product.';return;}
+  const items=[];
+  for(const tr of rows){
+    const product_id=tr.querySelector('.pur-product').value;
+    const quantity=Number(tr.querySelector('.pur-qty').value);
+    const purchase_rate=Number(tr.querySelector('.pur-rate').value);
+    const selling_price=Number(tr.querySelector('.pur-selling').value)||0;
+    const discount=Number(tr.querySelector('.pur-discount').value)||0;
+    const gst_rate=Number(tr.querySelector('.pur-gst').value)||0;
+    if(!product_id||!Number.isInteger(quantity)||quantity<1||purchase_rate<0||discount<0||gst_rate<0||gst_rate>100){
+      $('purchaseMsg').textContent='Check product, quantity, rate, discount and GST in every row.';return;
+    }
+    items.push({product_id,quantity,purchase_rate,selling_price,discount,gst_rate});
+  }
+  const file=$('purchaseInvoiceFile').files[0];let invoice_file='';
+  if(file){
+    if(file.size>350*1024){$('purchaseMsg').textContent='Invoice file must be 350 KB or smaller.';return;}
+    invoice_file=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
+  }
+  const total=calculatePurchaseTotal(),paid=Number($('purchasePaid').value)||0;
+  if(paid<0||paid>total){$('purchaseMsg').textContent='Paid amount cannot be more than the purchase total.';return;}
+  const btn=$('savePurchaseBtn');btn.disabled=true;btn.textContent='Saving...';
+  try{
+    const payload={supplier_id:$('purchaseSupplier').value||null,invoice_number:$('purchaseInvoice').value.trim(),purchase_date:$('purchaseDate').value,
+      invoice_file,other_cost:Number($('purchaseOtherCost').value)||0,paid_amount:paid,payment_mode:$('purchasePaymentMode').value,
+      notes:$('purchaseNotes').value.trim(),items};
+    const r=await fetch('/api/purchases',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Purchase could not be saved.');
+    $('purchaseMsg').textContent=`Purchase saved. Total ₹${money(d.grand_total)}; balance ₹${money(d.balance_amount)}. Stock increased.`;
+    resetPurchaseForm();await Promise.all([load(),loadPurchases(),loadSuppliers()]);
+  }catch(e){$('purchaseMsg').textContent=e.message;}
+  finally{btn.disabled=false;btn.textContent='Save Purchase & Add Stock';}
+}
+async function loadSuppliers(){
+  try{
+    const r=await fetch('/api/suppliers'),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load suppliers');
+    suppliers=d.suppliers||[];
+    const select=$('purchaseSupplier');if(select){const keep=select.value;select.innerHTML='<option value="">Select supplier (optional)</option>'+suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');select.value=keep;}
+    $('supplierList').innerHTML=suppliers.map(s=>`<div class="item"><div class="item-info"><b>${esc(s.name)}</b><br>${esc(s.phone||'No phone')} · Opening: ₹${money(s.opening_balance||0)}</div><button onclick="viewSupplierLedger('${esc(s.id)}')">Ledger</button></div>`).join('')||'<p class="muted">No suppliers added yet.</p>';
+  }catch(e){if($('supplierMsg'))$('supplierMsg').textContent=e.message;}
+}
+async function addSupplier(){
+  const payload={name:$('supplierName').value.trim(),phone:$('supplierPhone').value.trim(),email:$('supplierEmail').value.trim(),address:$('supplierAddress').value.trim(),opening_balance:Number($('supplierOpening').value)||0};
+  if(!payload.name){$('supplierMsg').textContent='Enter supplier name.';return;}
+  try{
+    const r=await fetch('/api/suppliers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save supplier.');
+    $('supplierMsg').textContent='Supplier saved.';$('supplierName').value='';$('supplierPhone').value='';$('supplierEmail').value='';$('supplierAddress').value='';$('supplierOpening').value='0';
+    await loadSuppliers();
+  }catch(e){$('supplierMsg').textContent=e.message;}
+}
+async function viewSupplierLedger(id){
+  activeSupplierLedger=id;$('supplierLedgerTitle').textContent='Supplier Ledger';
+  $('supplierLedger').textContent='Loading ledger...';$('supplierLedgerPanel').classList.remove('hidden');
+  try{
+    const r=await fetch('/api/supplier-ledger?supplier_id='+encodeURIComponent(id)),d=await r.json();
+    if(!r.ok)throw Error(d.error||'Could not load supplier ledger.');
+    const t=d.totals||{};
+    $('supplierLedgerTitle').textContent=(d.supplier.name||'Supplier')+' — Ledger';
+    $('supplierLedger').innerHTML=`<div class="stats">
+      <div class="stat"><small>Purchases</small><strong>₹${money(t.purchases)}</strong></div>
+      <div class="stat"><small>Payments</small><strong>₹${money(t.payments)}</strong></div>
+      <div class="stat"><small>Returns</small><strong>₹${money(t.returns)}</strong></div>
+      <div class="stat"><small>Outstanding</small><strong>₹${money(t.balance)}</strong></div></div>
+      <div class="actions"><button class="green" onclick="recordSupplierPayment('${esc(id)}')">Record Payment</button></div>
+      <h4>Purchase Invoices</h4>${(d.purchases||[]).map(p=>`<div class="item"><div class="item-info"><b>${esc(p.invoice_number||p.id)}</b><br>${esc(p.purchase_date)} · Total ₹${money(p.grand_total)} · Paid ₹${money(p.paid_amount)} · Due ₹${money(p.balance_amount)}</div></div>`).join('')||'<p class="muted">No purchases.</p>'}
+      <h4>Payments</h4>${(d.payments||[]).map(p=>`<div class="item"><div class="item-info">₹${money(p.amount)} · ${esc(p.payment_date)} · ${esc(p.payment_mode||'')}</div></div>`).join('')||'<p class="muted">No payments.</p>'}`;
+  }catch(e){$('supplierLedger').textContent=e.message;}
+}
+function closeSupplierLedger(){$('supplierLedgerPanel').classList.add('hidden');activeSupplierLedger=null;}
+async function recordSupplierPayment(supplierId){
+  const amount=Number(prompt('Payment amount (₹):',''));if(!Number.isFinite(amount)||amount<=0)return;
+  const payment_mode=prompt('Payment mode (Cash / UPI / Bank Transfer):','Cash')||'Cash';
+  try{
+    const r=await fetch('/api/supplier-payments',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({supplier_id:supplierId,amount,payment_mode,payment_date:todayISO(),notes:'Supplier ledger payment'})});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Payment could not be saved.');
+    await viewSupplierLedger(supplierId);
+  }catch(e){alert(e.message);}
+}
+async function loadPurchases(){
+  $('purchaseHistoryMsg').textContent='Loading purchases...';
+  try{
+    const r=await fetch('/api/purchases'),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load purchases');
+    purchases=d.purchases||[];
+    $('purchaseHistoryMsg').textContent=purchases.length?`${purchases.length} purchase record(s).`:'No purchases found.';
+    $('purchaseHistoryList').innerHTML=purchases.map(p=>{
+      const rows=(p.items||[]).map(i=>`<tr><td>${esc(i.product_name)}</td><td>${Number(i.quantity)}</td><td>₹${money(i.purchase_rate)}</td><td>₹${money(i.selling_price)}</td><td>₹${money(i.line_total)}</td></tr>`).join('');
+      const invoice=p.invoice_file?`<a href="${esc(p.invoice_file)}" target="_blank" rel="noopener">View invoice attachment</a>`:'No invoice attached';
+      const returnButtons=(p.items||[]).map(i=>`<button class="red" onclick="returnPurchaseItem('${esc(p.id)}','${esc(i.product_id)}','${esc(i.product_name)}')">Return ${esc(i.product_name)}</button>`).join(' ');
+      return `<div class="order"><h3>Purchase ${esc(p.invoice_number||p.id)}</h3><div class="details"><b>Date:</b> ${esc(p.purchase_date)}<br><b>Supplier:</b> ${esc(p.supplier_name||'Not selected')}<br><b>Subtotal:</b> ₹${money(p.subtotal)} · <b>Discount:</b> ₹${money(p.discount_total)} · <b>GST:</b> ₹${money(p.gst_total)}<br><b>Other cost:</b> ₹${money(p.other_cost)} · <b>Total:</b> ₹${money(p.grand_total)}<br><b>Paid:</b> ₹${money(p.paid_amount)} · <b>Balance:</b> ₹${money(p.balance_amount)}<br>${invoice}</div><div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Line Total</th></tr></thead><tbody>${rows}</tbody></table></div><div class="actions">${returnButtons}</div></div>`;
+    }).join('');
+  }catch(e){$('purchaseHistoryMsg').textContent=e.message;}
+}
+async function returnPurchaseItem(purchaseId,productId,productName){
+  const quantity=Number(prompt(`How many units of ${productName} are being returned?`,'1'));
+  if(!Number.isInteger(quantity)||quantity<1)return;
+  if(!confirm(`Return ${quantity} unit(s) of ${productName}? This will reduce available stock.`))return;
+  try{
+    const r=await fetch('/api/purchase-returns',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({purchase_id:purchaseId,return_date:todayISO(),items:[{product_id:productId,quantity}],notes:'Purchase return from history'})});
+    const d=await r.json();if(!r.ok)throw Error(d.error||'Return could not be saved.');
+    alert(`Purchase return saved: ₹${money(d.total_amount)}. Stock reduced.`);
+    await Promise.all([loadPurchases(),load(),loadSuppliers()]);
+  }catch(e){alert(e.message);}
+}
+
 function renderBillHistoryShortcut(){/* history is loaded and available below POS in the next update */}
 fetch('/api/me').then(r=>{if(r.ok)showApp();}).catch(()=>{});
 </script>
