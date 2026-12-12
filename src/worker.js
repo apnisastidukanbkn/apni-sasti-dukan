@@ -48,7 +48,7 @@ async function makeToken(secret) {
 
 async function validToken(request, secret) {
   const cookie = request.headers.get("Cookie") || "";
-  const match = cookie.match(new RegExp("(?:^|;\\\\s*)" + COOKIE + "=([^;]+)"));
+const match = cookie.match(new RegExp("(?:^|;\\s*)" + COOKIE + "=([^;]+)"));
   if (!match) return false;
 
   const parts = match[1].split(".");
