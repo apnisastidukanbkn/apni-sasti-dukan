@@ -1,4 +1,3 @@
-
 const COOKIE = "asd_admin";
 const enc = new TextEncoder();
 
@@ -218,8 +217,7 @@ export default {
 
           deductedItems.push(item);
         }
-
-        const id = crypto.randomUUID();
+                const id = crypto.randomUUID();
 
         await env.DB.prepare(`
           INSERT INTO orders (
@@ -453,11 +451,13 @@ export default {
         }
 
         const grandTotal = subtotal - discountTotal + gstTotal + otherCost;
-        const balance = grandTotal - paid;
+        if (paid > grandTotal + 0.000001) {
+          return json({ error: "Paid amount cannot exceed the purchase total." }, 400);
+        }
+        const balance = Math.max(0, grandTotal - paid);
         const purchaseId = crypto.randomUUID();
         const createdAt = Date.now();
-
-        const statements = [];
+                const statements = [];
 
         statements.push(env.DB.prepare(`
           INSERT INTO purchases (
@@ -579,6 +579,179 @@ export default {
           items: allItems.filter(i => i.purchase_id === p.id)
         }))
       });
+    }
+
+
+    // ADMIN: SUPPLIER LEDGER
+    if (url.pathname === "/api/supplier-ledger" && req.method === "GET") {
+      const supplierId = url.searchParams.get("supplier_id");
+      if (!supplierId) return json({ error: "Supplier ID required." }, 400);
+      const supplier = await env.DB.prepare(
+        "SELECT * FROM suppliers WHERE id=?"
+      ).bind(supplierId).first();
+      if (!supplier) return json({ error: "Supplier not found." }, 404);
+
+      const [purchases, payments, returns] = await Promise.all([
+        env.DB.prepare("SELECT id,invoice_number,purchase_date,grand_total,paid_amount,balance_amount FROM purchases WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all(),
+        env.DB.prepare("SELECT * FROM supplier_payments WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all(),
+        env.DB.prepare("SELECT * FROM purchase_returns WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all()
+      ]);
+      const purchaseRows = purchases.results || [];
+      const paymentRows = payments.results || [];
+      const returnRows = returns.results || [];
+      const totalPurchases = purchaseRows.reduce((s,x) => s + Number(x.grand_total || 0), 0);
+      const totalPayments = paymentRows.reduce((s,x) => s + Number(x.amount || 0), 0);
+      const totalReturns = returnRows.reduce((s,x) => s + Number(x.total_amount || 0), 0);
+      const balance = Number(supplier.opening_balance || 0) + totalPurchases - totalPayments - totalReturns;
+      return json({
+        supplier,
+        purchases: purchaseRows,
+        payments: paymentRows,
+        returns: returnRows,
+        totals: { purchases: totalPurchases, payments: totalPayments, returns: totalReturns, balance }
+      });
+    }
+
+    // ADMIN: RECORD SUPPLIER PAYMENT (advance or against a purchase)
+    if (url.pathname === "/api/supplier-payments" && req.method === "POST") {
+      const p = await req.json();
+      const amount = Number(p.amount);
+      if (!requireText(p.supplier_id, 100) || !Number.isFinite(amount) || amount <= 0) {
+        return json({ error: "Valid supplier and payment amount required." }, 400);
+      }
+      const supplier = await env.DB.prepare("SELECT id FROM suppliers WHERE id=?").bind(p.supplier_id).first();
+      if (!supplier) return json({ error: "Supplier not found." }, 404);
+
+      const paymentId = crypto.randomUUID();
+      const date = p.payment_date || new Date().toISOString().slice(0,10);
+      const mode = String(p.payment_mode || "").slice(0,50);
+      const notes = String(p.notes || "").slice(0,500);
+
+      if (p.purchase_id) {
+        const purchase = await env.DB.prepare(
+          "SELECT id,balance_amount FROM purchases WHERE id=? AND supplier_id=?"
+        ).bind(p.purchase_id, p.supplier_id).first();
+        if (!purchase) return json({ error: "Purchase not found for this supplier." }, 404);
+        if (amount > Number(purchase.balance_amount || 0) + 0.000001) {
+          return json({ error: "Payment cannot exceed this purchase's outstanding balance." }, 400);
+        }
+        const results = await env.DB.batch([
+          env.DB.prepare(`
+            UPDATE purchases
+            SET paid_amount=paid_amount+?, balance_amount=MAX(0,balance_amount-?)
+            WHERE id=? AND supplier_id=? AND balance_amount>=?
+          `).bind(amount, amount, p.purchase_id, p.supplier_id, amount),
+          env.DB.prepare(`
+            INSERT INTO supplier_payments
+            (id,supplier_id,purchase_id,amount,payment_mode,payment_date,notes,created_at)
+            SELECT ?,?,?,?,?,?,?,? WHERE changes()=1
+          `).bind(paymentId,p.supplier_id,p.purchase_id,amount,mode,date,notes,Date.now())
+                  ]);
+        if (!results[1] || results[1].meta.changes !== 1) {
+          return json({ error: "Purchase balance changed. Refresh ledger and try again." }, 409);
+        }
+      } else {
+        await env.DB.prepare(`
+          INSERT INTO supplier_payments
+          (id,supplier_id,purchase_id,amount,payment_mode,payment_date,notes,created_at)
+          VALUES (?,?,?,?,?,?,?,?)
+        `).bind(paymentId,p.supplier_id,"",amount,mode,date,notes,Date.now()).run();
+      }
+      return json({ ok:true, payment_id:paymentId, message:"Supplier payment saved." });
+    }
+
+    // ADMIN: PURCHASE RETURN - atomically reduce available stock and record return
+    if (url.pathname === "/api/purchase-returns" && req.method === "POST") {
+      try {
+        const p = await req.json();
+        if (!requireText(p.purchase_id,100) || !Array.isArray(p.items) || !p.items.length || p.items.length > 50) {
+          return json({ error:"Purchase and return items are required." },400);
+        }
+        const purchase = await env.DB.prepare("SELECT * FROM purchases WHERE id=?").bind(p.purchase_id).first();
+        if (!purchase) return json({ error:"Purchase not found." },404);
+
+        const quantities = new Map();
+        const rates = new Map();
+        for (const item of p.items) {
+          const qty = Number(item.quantity);
+          if (!requireText(item.product_id,100) || !Number.isInteger(qty) || qty < 1) {
+            return json({ error:"Invalid return quantity." },400);
+          }
+          quantities.set(item.product_id,(quantities.get(item.product_id)||0)+qty);
+        }
+
+        let total = 0;
+        const returnItems = [];
+        for (const [productId,qty] of quantities) {
+          const purchased = await env.DB.prepare(`
+            SELECT COALESCE(SUM(quantity),0) AS quantity,
+                   COALESCE(SUM(purchase_rate*quantity),0) AS cost_total
+            FROM purchase_items WHERE purchase_id=? AND product_id=?
+          `).bind(p.purchase_id,productId).first();
+          if (!purchased || qty > Number(purchased.quantity)) {
+            return json({ error:"Return quantity exceeds quantity purchased." },400);
+          }
+          const previous = await env.DB.prepare(`
+            SELECT COALESCE(SUM(ri.quantity),0) AS quantity
+            FROM purchase_return_items ri
+            JOIN purchase_returns r ON r.id=ri.return_id
+            WHERE r.purchase_id=? AND ri.product_id=?
+          `).bind(p.purchase_id,productId).first();
+          if (qty + Number(previous?.quantity || 0) > Number(purchased.quantity)) {
+            return json({ error:"Some of this quantity has already been returned." },400);
+          }
+          const product = await env.DB.prepare("SELECT id,quantity FROM products WHERE id=?").bind(productId).first();
+          if (!product || Number(product.quantity) < qty) {
+            return json({ error:"Available stock is lower than the return quantity. Sold units cannot be returned from available stock." },400);
+          }
+          const rate = Number(purchased.cost_total || 0) / Number(purchased.quantity);
+          const lineTotal = rate * qty;
+          total += lineTotal;
+          returnItems.push({ id:crypto.randomUUID(), product_id:productId, quantity:qty, rate, line_total:lineTotal });
+        }
+
+        const ids = [...quantities.keys()];
+        const caseSql = ids.map(() => "WHEN ? THEN ?").join(" ");
+        const idSql = ids.map(() => "?").join(",");
+        const caseBindings = [];
+        for (const [id,qty] of quantities) caseBindings.push(id,qty);
+        const updateSql = `
+          UPDATE products
+          SET quantity=quantity-CASE id ${caseSql} ELSE 0 END
+          WHERE id IN (${idSql})
+          AND NOT EXISTS (
+            SELECT 1 FROM products
+            WHERE id IN (${idSql})
+              AND quantity < CASE id ${caseSql} ELSE 0 END
+          )
+          AND (SELECT COUNT(*) FROM products WHERE id IN (${idSql}))=?
+        `;
+        const updateBindings = [...caseBindings,...ids,...ids,...caseBindings,...ids,ids.length];
+        const returnId = crypto.randomUUID();
+        const createdAt = Date.now();
+        const statements = [
+          env.DB.prepare(updateSql).bind(...updateBindings),
+          env.DB.prepare(`
+            INSERT INTO purchase_returns
+            (id,purchase_id,supplier_id,return_date,total_amount,notes,stock_restored,created_at)
+            SELECT ?,?,?,?,?,?,1,? WHERE changes()=?
+          `).bind(returnId,p.purchase_id,purchase.supplier_id,p.return_date||new Date().toISOString().slice(0,10),total,String(p.notes||"").slice(0,500),createdAt,ids.length)
+        ];
+        for (const item of returnItems) {
+          statements.push(env.DB.prepare(`
+            INSERT INTO purchase_return_items
+            (id,return_id,product_id,quantity,rate,line_total)
+            SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM purchase_returns WHERE id=?)
+          `).bind(item.id,returnId,item.product_id,item.quantity,item.rate,item.line_total,returnId));
+        }
+        const results = await env.DB.batch(statements);
+        if (!results[1] || results[1].meta.changes !== 1) {
+          return json({ error:"Stock changed or is insufficient. Refresh stock and try again." },409);
+        }
+        return json({ ok:true,return_id:returnId,total_amount:total,message:"Purchase return saved and stock reduced." });
+      } catch (e) {
+        return json({ error:"Could not save purchase return. Please try again." },500);
+      }
     }
 
     // ADMIN: Save website settings
@@ -712,8 +885,7 @@ export default {
         message: "Order status updated successfully."
       });
     }
-
-    // ADMIN: RETAIL BILLING - CREATE BILL
+        // ADMIN: RETAIL BILLING - CREATE BILL
     if (url.pathname === "/api/retail-bills" && req.method === "POST") {
       try {
         const p = await req.json();
