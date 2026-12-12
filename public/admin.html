@@ -348,8 +348,13 @@ function loadPrinterSettings(){let c=getPrinterConfig();$('printerType').value=c
 function toggleCustomWidth(){$('customWidthWrap').classList.toggle('hidden',$('paperWidth').value!=='custom');}
 function savePrinterSettings(){let c={type:$('printerType').value,width:$('paperWidth').value,customWidth:Math.min(210,Math.max(30,Number($('customWidth').value)||58))};localStorage.setItem('asd_printer_settings',JSON.stringify(c));$('printerMsg').textContent='Printer settings saved on this device.';}
 function getReceiptWidth(){let c=getPrinterConfig();if(c.width==='a4')return '190mm';if(c.width==='custom')return (Math.min(210,Math.max(30,Number(c.customWidth)||58)))+'mm';return c.width+'mm';}
-function retailSocialLinks(){let x={};try{x=JSON.parse(localStorage.getItem('asd_social_links')||'{}')}catch(e){}return {instagram:x.instagram||'',map:x.map||'https://www.google.com/maps/search/?api=1&query=Fad+Bazar+Chauraha%2C+Behind+Tapariya+Chakki%2C+Bikaner'};}
-function retailBillMessage(b){let links=retailSocialLinks();let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
+function retailSocialLinks(){
+  return {
+    instagram:$('settingInstagram')?.value.trim()||'',
+    map:$('settingMap')?.value.trim()||'https://share.google/iU7w5dp4GeoPcdL9O'
+  };
+}
+  function retailBillMessage(b){let links=retailSocialLinks();let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
 function sendRetailBillWhatsApp(b){if(!b)return;let phone=String(b.customer_phone||'').replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer ka valid mobile number bill mein nahi hai.');return;}let url='https://wa.me/'+phone+'?text='+encodeURIComponent(retailBillMessage(b));window.open(url,'_blank','noopener');}
 function sendRetailBillWhatsAppById(id){let b=retailBills.find(x=>String(x.id)===String(id));if(!b&&window.lastSavedRetailBill&&String(window.lastSavedRetailBill.id)===String(id))b=window.lastSavedRetailBill;sendRetailBillWhatsApp(b);}
 function printRetailBill(b){
