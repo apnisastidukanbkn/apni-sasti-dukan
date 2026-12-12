@@ -15,7 +15,17 @@ function b64(bytes) {
   return btoa(String.fromCharCode(...new Uint8Array(bytes)))
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
-    .replace(/=+$/, "");
+    .replace(/=+$/g, "");
+}
+
+function unb64(value) {
+  value = value.replace(/-/g, "+").replace(/_/g, "/");
+  while (value.length % 4) value += "=";
+  return Uint8Array.from(atob(value), c => c.charCodeAt(0));
+}
+
+async function sha256(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(value)));
 }
 
 async function sign(value, secret) {
@@ -26,1121 +36,966 @@ async function sign(value, secret) {
     false,
     ["sign"]
   );
-
   return b64(await crypto.subtle.sign("HMAC", key, enc.encode(value)));
 }
 
-async function valid(req, env) {
-  const cookie = req.headers.get("Cookie") || "";
-  const token = cookie.split(";")
-    .map(x => x.trim())
-    .find(x => x.startsWith(COOKIE + "="))
-    ?.slice(COOKIE.length + 1);
+async function makeToken(secret) {
+  const payload = b64(enc.encode(JSON.stringify({
+    exp: Date.now() + 7 * 24 * 60 * 60 * 1000
+  })));
+  return payload + "." + await sign(payload, secret);
+}
 
-  if (!token || !env.ADMIN_PASSWORD) return false;
+async function validToken(request, secret) {
+  const cookie = request.headers.get("Cookie") || "";
+  const match = cookie.match(new RegExp("(?:^|;\\\\s*)" + COOKIE + "=([^;]+)"));
+  if (!match) return false;
 
-  const [payload, sig] = token.split(".");
-  if (!payload || !sig) return false;
+  const parts = match[1].split(".");
+  if (parts.length !== 2) return false;
 
-  const expected = await sign(payload, env.ADMIN_PASSWORD);
-  if (sig !== expected) return false;
+  const expected = await sign(parts[0], secret);
+  if (expected !== parts[1]) return false;
 
   try {
-    const data = JSON.parse(
-      atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-    );
-    return data.exp > Date.now();
+    const payload = JSON.parse(new TextDecoder().decode(unb64(parts[0])));
+    return payload.exp > Date.now();
   } catch {
     return false;
   }
 }
 
-function requireText(value, max = 300) {
-  return typeof value === "string" &&
-    value.trim().length > 0 &&
-    value.trim().length <= max;
+function cookieHeader(value, maxAge = 604800) {
+  return `${COOKIE}=${value}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
 }
 
-function validQuantity(value) {
-  return Number.isInteger(Number(value)) &&
-    Number(value) >= 0 &&
-    Number(value) <= 1000000;
+function noCache(headers = {}) {
+  return {
+    "cache-control": "no-store",
+    ...headers
+  };
+}
+
+function id() {
+  return crypto.randomUUID();
+}
+
+function now() {
+  return Date.now();
+}
+
+function number(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function safeString(value, max = 500) {
+  return String(value ?? "").trim().slice(0, max);
+}
+
+async function bodyJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    return {};
+  }
+}
+
+async function ensureColumn(db, table, column, definition) {
+  const info = await db.prepare(`PRAGMA table_info(${table})`).all();
+  const exists = (info.results || []).some(c => c.name === column);
+  if (!exists) {
+    await db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run();
+  }
+}
+
+async function ensureRetailPaymentColumns(db) {
+  await ensureColumn(db, "retail_bills", "payment_mode", "TEXT DEFAULT 'Cash'");
+  await ensureColumn(db, "retail_bills", "paid_amount", "REAL DEFAULT 0");
+  await ensureColumn(db, "retail_bills", "balance_amount", "REAL DEFAULT 0");
+}
+
+async function ensureOrderStockColumns(db) {
+  await ensureColumn(db, "orders", "stock_deducted", "INTEGER DEFAULT 0");
+  await ensureColumn(db, "orders", "stock_restored", "INTEGER DEFAULT 0");
+}
+
+async function getProduct(db, productId) {
+  return await db.prepare("SELECT * FROM products WHERE id = ?")
+    .bind(productId).first();
+}
+
+async function updateStock(db, productId, change) {
+  await db.prepare(
+    "UPDATE products SET stock = COALESCE(stock, 0) + ? WHERE id = ?"
+  ).bind(change, productId).run();
+}
+
+async function parseItems(itemsJson) {
+  try {
+    const parsed = JSON.parse(itemsJson || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function adminRequired(request, env) {
+  return await validToken(request, env.ADMIN_PASSWORD);
 }
 
 export default {
-  async fetch(req, env) {
-    const url = new URL(req.url);
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname;
 
-    if (!url.pathname.startsWith("/api/")) {
-      return env.ASSETS.fetch(req);
-    }
-
-    if (!env.DB) {
-      return json({ error: "D1 database is not configured" }, 500);
-    }
-
-    // PUBLIC: Get website settings
-    if (url.pathname === "/api/settings" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(
-        "SELECT setting_key, setting_value FROM website_settings"
-      ).all();
-
-      const settings = {};
-
-      for (const row of results) {
-        settings[row.setting_key] = row.setting_value;
-      }
-
-      return json({ settings });
-    }
-
-    // PUBLIC: Get products
-    if (url.pathname === "/api/products" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(
-        "SELECT id,name,price,image,category,quantity,created_at FROM products ORDER BY created_at DESC"
-      ).all();
-
-      return json({ products: results });
-    }
-
-    // PUBLIC: Submit customer order
-    if (url.pathname === "/api/orders" && req.method === "POST") {
-      const deductedItems = [];
-
-      try {
-        const p = await req.json();
-
-        if (
-          !requireText(p.customer_name, 100) ||
-          !requireText(p.phone, 25) ||
-          !requireText(p.address, 300) ||
-          !requireText(p.city, 100) ||
-          !requireText(p.state, 100) ||
-          !requireText(p.pincode, 15) ||
-          !requireText(p.delivery_location, 20)
-        ) {
-          return json({
-            error: "Please complete all required customer and address details."
-          }, 400);
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "access-control-allow-origin": "*",
+          "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
+          "access-control-allow-headers": "Content-Type"
         }
-
-        if (!["bikaner", "other"].includes(p.delivery_location)) {
-          return json({ error: "Invalid delivery location." }, 400);
-        }
-
-        if (!Array.isArray(p.items) || p.items.length === 0 || p.items.length > 50) {
-          return json({ error: "Your cart is empty or invalid." }, 400);
-        }
-
-        const quantities = new Map();
-
-        for (const item of p.items) {
-          if (!requireText(item.id, 100)) {
-            return json({ error: "Invalid product." }, 400);
-          }
-
-          const quantity = Number(item.quantity);
-
-          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
-            return json({ error: "Invalid product quantity." }, 400);
-          }
-
-          quantities.set(
-            item.id,
-            (quantities.get(item.id) || 0) + quantity
-          );
-        }
-
-        const items = [];
-        let subtotal = 0;
-
-        for (const [productId, quantity] of quantities) {
-          const product = await env.DB.prepare(
-            "SELECT id,name,price,image,quantity FROM products WHERE id=?"
-          ).bind(productId).first();
-
-          if (!product) {
-            return json({
-              error: "A product in your cart is no longer available."
-            }, 400);
-          }
-
-          const price = Number(
-            String(product.price).replace(/[₹,\s]/g, "")
-          );
-
-          if (!Number.isFinite(price) || price < 0) {
-            return json({ error: "Invalid product price." }, 400);
-          }
-
-          if (Number(product.quantity) < quantity) {
-            return json({
-              error: `Only ${product.quantity} units of ${product.name} are available.`
-            }, 400);
-          }
-
-          subtotal += price * quantity;
-
-          items.push({
-            id: product.id,
-            name: product.name,
-            price,
-            quantity,
-            image: product.image
-          });
-        }
-
-        const minimum = p.delivery_location === "bikaner" ? 500 : 1000;
-
-        if (subtotal < minimum) {
-          return json({
-            error: `Minimum order amount is ₹${minimum}. Your cart total is ₹${subtotal}.`
-          }, 400);
-        }
-
-        for (const item of items) {
-          const result = await env.DB.prepare(
-            "UPDATE products SET quantity=quantity-? WHERE id=? AND quantity>=?"
-          ).bind(item.quantity, item.id, item.quantity).run();
-
-          if (result.meta.changes !== 1) {
-            for (const done of deductedItems) {
-              await env.DB.prepare(
-                "UPDATE products SET quantity=quantity+? WHERE id=?"
-              ).bind(done.quantity, done.id).run();
-            }
-
-            return json({
-              error: "Some products are out of stock. Please refresh your cart."
-            }, 400);
-          }
-
-          deductedItems.push(item);
-        }
-                const id = crypto.randomUUID();
-
-        await env.DB.prepare(`
-          INSERT INTO orders (
-            id,customer_name,phone,email,address,area,city,state,
-            pincode,landmark,delivery_location,subtotal,items_json,
-            status,created_at,stock_deducted,stock_restored
-          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        `).bind(
-          id,
-          p.customer_name.trim(),
-          p.phone.trim(),
-          (p.email || "").trim(),
-          p.address.trim(),
-          (p.area || "").trim(),
-          p.city.trim(),
-          p.state.trim(),
-          p.pincode.trim(),
-          (p.landmark || "").trim(),
-          p.delivery_location,
-          subtotal,
-          JSON.stringify(items),
-          "Pending",
-          Date.now(),
-          1,
-          0
-        ).run();
-
-        return json({
-          ok: true,
-          order_id: id,
-          subtotal,
-          message: "Your order has been submitted successfully."
-        });
-
-      } catch (e) {
-        for (const item of deductedItems) {
-          try {
-            await env.DB.prepare(
-              "UPDATE products SET quantity=quantity+? WHERE id=?"
-            ).bind(item.quantity, item.id).run();
-          } catch {}
-        }
-
-        return json({
-          error: "Could not submit order. Please try again."
-        }, 500);
-      }
-    }
-
-    // ADMIN LOGIN
-    if (url.pathname === "/api/login" && req.method === "POST") {
-      const body = await req.json();
-
-      if (!env.ADMIN_PASSWORD || body.password !== env.ADMIN_PASSWORD) {
-        return json({ error: "Incorrect password" }, 401);
-      }
-
-      const payload = btoa(JSON.stringify({
-        exp: Date.now() + 7 * 24 * 60 * 60 * 1000
-      })).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-
-      const sig = await sign(payload, env.ADMIN_PASSWORD);
-
-      return json({ ok: true }, 200, {
-        "set-cookie": `${COOKIE}=${payload}.${sig}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=604800`
       });
     }
 
-    // ADMIN LOGOUT
-    if (url.pathname === "/api/logout" && req.method === "POST") {
-      return json({ ok: true }, 200, {
-        "set-cookie": `${COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0`
-      });
+    if (path === "/api/login" && request.method === "POST") {
+      const data = await bodyJson(request);
+      if (String(data.password || "") !== String(env.ADMIN_PASSWORD || "")) {
+        return json({ error: "Incorrect password" }, 401, noCache());
+      }
+
+      const token = await makeToken(env.ADMIN_PASSWORD);
+      return json({ ok: true }, 200, noCache({
+        "set-cookie": cookieHeader(token)
+      }));
     }
 
-    // CHECK ADMIN LOGIN
-    if (url.pathname === "/api/me" && req.method === "GET") {
-      return await valid(req, env)
-        ? json({ ok: true })
-        : json({ error: "Login required" }, 401);
+    if (path === "/api/logout" && request.method === "POST") {
+      return json({ ok: true }, 200, noCache({
+        "set-cookie": cookieHeader("", 0)
+      }));
     }
 
-    // All remaining routes require Admin Login
-    if (!await valid(req, env)) {
-      return json({ error: "Please login as Admin first" }, 401);
+    if (path === "/api/auth" && request.method === "GET") {
+      return json({ authenticated: await adminRequired(request, env) }, 200, noCache());
     }
 
-    // ADMIN: SUPPLIERS - LIST
-    if (url.pathname === "/api/suppliers" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(
-        "SELECT * FROM suppliers ORDER BY name ASC"
+    if (path === "/api/health" && request.method === "GET") {
+      return json({ ok: true, time: now() });
+    }
+
+    if (path === "/api/products" && request.method === "GET") {
+      const products = await env.DB.prepare(
+        "SELECT * FROM products ORDER BY created_at DESC"
       ).all();
-
-      return json({ suppliers: results });
+      return json(products.results || []);
     }
 
-    // ADMIN: SUPPLIERS - ADD
-    if (url.pathname === "/api/suppliers" && req.method === "POST") {
-      const p = await req.json();
-
-      if (!requireText(p.name, 200)) {
-        return json({ error: "Supplier name is required." }, 400);
-      }
-
-      const opening = Number(p.opening_balance || 0);
-
-      if (!Number.isFinite(opening) || opening < 0) {
-        return json({ error: "Invalid opening balance." }, 400);
-      }
-
-      const id = crypto.randomUUID();
+    if (path === "/api/products" && request.method === "POST") {
+      if (!await adminRequired(request, env)) return json({ error: "Unauthorized" }, 401);
+      const p = await bodyJson(request);
+      const productId = id();
+      const name = safeString(p.name, 200);
+      if (!name) return json({ error: "Product name is required" }, 400);
 
       await env.DB.prepare(`
-        INSERT INTO suppliers
-        (id,name,phone,email,address,opening_balance,created_at)
-        VALUES (?,?,?,?,?,?,?)
+        INSERT INTO products (id, name, price, image, category, stock, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       `).bind(
-        id,
-        p.name.trim(),
-        String(p.phone || "").trim().slice(0,25),
-        String(p.email || "").trim().slice(0,150),
-        String(p.address || "").trim().slice(0,500),
-        opening,
-        Date.now()
+        productId,
+        name,
+        number(p.price),
+        safeString(p.image, 1000),
+        safeString(p.category, 100),
+        number(p.stock),
+        now()
       ).run();
 
-      return json({ ok: true, id, message: "Supplier added successfully." });
+      return json({ ok: true, id: productId });
     }
 
-    // ADMIN: SAVE PURCHASE AND INCREASE STOCK
-    if (url.pathname === "/api/purchases" && req.method === "POST") {
-      try {
-        const p = await req.json();
-
-        if (!requireText(p.purchase_date, 20)) {
-          return json({ error: "Purchase date is required." }, 400);
-        }
-
-        if (!Array.isArray(p.items) || p.items.length === 0 || p.items.length > 50) {
-          return json({ error: "Please add purchase products." }, 400);
-        }
-
-        if (p.supplier_id) {
-          const supplier = await env.DB.prepare(
-            "SELECT id FROM suppliers WHERE id=?"
-          ).bind(p.supplier_id).first();
-
-          if (!supplier) {
-            return json({ error: "Supplier not found." }, 404);
-          }
-        }
-
-        const invoiceFile = String(p.invoice_file || "");
-
-        if (invoiceFile.length > 520000) {
-          return json({ error: "Invoice file is too large." }, 413);
-        }
-
-        const otherCost = Number(p.other_cost || 0);
-        const paid = Number(p.paid_amount || 0);
-
-        if (!Number.isFinite(otherCost) || otherCost < 0 ||
-            !Number.isFinite(paid) || paid < 0) {
-          return json({ error: "Invalid purchase amount." }, 400);
-        }
-
-        const purchaseItems = [];
-        const stockQuantities = new Map();
-
-        let subtotal = 0;
-        let discountTotal = 0;
-        let gstTotal = 0;
-
-        for (const item of p.items) {
-          if (!requireText(item.product_id, 100)) {
-            return json({ error: "Invalid product." }, 400);
-          }
-
-          const quantity = Number(item.quantity);
-          const rate = Number(item.purchase_rate);
-          const sellingPrice = Number(item.selling_price || 0);
-          const discount = Number(item.discount || 0);
-          const gstRate = Number(item.gst_rate || 0);
-
-          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000000 ||
-              !Number.isFinite(rate) || rate < 0 ||
-              !Number.isFinite(sellingPrice) || sellingPrice < 0 ||
-              !Number.isFinite(discount) || discount < 0 ||
-              !Number.isFinite(gstRate) || gstRate < 0 || gstRate > 100) {
-            return json({ error: "Invalid quantity, rate, discount or GST." }, 400);
-          }
-
-          const product = await env.DB.prepare(
-            "SELECT id,name FROM products WHERE id=?"
-          ).bind(item.product_id).first();
-
-          if (!product) {
-            return json({ error: "Product not found: " + item.product_id }, 404);
-          }
-
-          const gross = quantity * rate;
-
-          if (discount > gross) {
-            return json({ error: "Discount cannot exceed item amount." }, 400);
-          }
-
-          const taxable = gross - discount;
-          const gstAmount = taxable * gstRate / 100;
-          const lineTotal = taxable + gstAmount;
-
-          subtotal += gross;
-          discountTotal += discount;
-          gstTotal += gstAmount;
-
-          stockQuantities.set(
-            product.id,
-            (stockQuantities.get(product.id) || 0) + quantity
-          );
-
-          purchaseItems.push({
-            id: crypto.randomUUID(),
-            product_id: product.id,
-            product_name: product.name,
-            quantity,
-            purchase_rate: rate,
-            selling_price: sellingPrice,
-            discount,
-            gst_rate: gstRate,
-            line_total: lineTotal
-          });
-        }
-
-        const grandTotal = subtotal - discountTotal + gstTotal + otherCost;
-        if (paid > grandTotal + 0.000001) {
-          return json({ error: "Paid amount cannot exceed the purchase total." }, 400);
-        }
-        const balance = Math.max(0, grandTotal - paid);
-        const purchaseId = crypto.randomUUID();
-        const createdAt = Date.now();
-                const statements = [];
-
-        statements.push(env.DB.prepare(`
-          INSERT INTO purchases (
-            id,supplier_id,invoice_number,purchase_date,invoice_file,
-            subtotal,discount_total,gst_total,other_cost,grand_total,
-            paid_amount,balance_amount,payment_mode,notes,status,
-            stock_added,created_at
-          ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        `).bind(
-          purchaseId,
-          p.supplier_id || null,
-          String(p.invoice_number || "").trim().slice(0,100),
-          p.purchase_date,
-          invoiceFile,
-          subtotal,
-          discountTotal,
-          gstTotal,
-          otherCost,
-          grandTotal,
-          paid,
-          balance,
-          String(p.payment_mode || "").trim().slice(0,50),
-          String(p.notes || "").trim().slice(0,1000),
-          "received",
-          1,
-          createdAt
-        ));
-
-        for (const item of purchaseItems) {
-          statements.push(env.DB.prepare(`
-            INSERT INTO purchase_items (
-              id,purchase_id,product_id,product_name,quantity,
-              purchase_rate,selling_price,discount,gst_rate,line_total
-            ) VALUES (?,?,?,?,?,?,?,?,?,?)
-          `).bind(
-            item.id,
-            purchaseId,
-            item.product_id,
-            item.product_name,
-            item.quantity,
-            item.purchase_rate,
-            item.selling_price,
-            item.discount,
-            item.gst_rate,
-            item.line_total
-          ));
-        }
-
-        for (const [productId, quantity] of stockQuantities) {
-          const item = purchaseItems.find(x => x.product_id === productId);
-          statements.push(env.DB.prepare(`
-            UPDATE products
-            SET quantity=quantity+?,
-                price=COALESCE(?,price)
-            WHERE id=?
-          `).bind(
-            quantity,
-            item.selling_price > 0 ? String(item.selling_price) : null,
-            productId
-          ));
-        }
-
-        if (paid > 0 && p.supplier_id) {
-          statements.push(env.DB.prepare(`
-            INSERT INTO supplier_payments (
-              id,supplier_id,purchase_id,amount,payment_mode,
-              payment_date,notes,created_at
-            ) VALUES (?,?,?,?,?,?,?,?)
-          `).bind(
-            crypto.randomUUID(),
-            p.supplier_id,
-            purchaseId,
-            paid,
-            String(p.payment_mode || "").trim(),
-            p.purchase_date,
-            "Payment recorded with purchase",
-            createdAt
-          ));
-        }
-
-        await env.DB.batch(statements);
-
-        return json({
-          ok: true,
-          purchase_id: purchaseId,
-          subtotal,
-          discount_total: discountTotal,
-          gst_total: gstTotal,
-          grand_total: grandTotal,
-          paid_amount: paid,
-          balance_amount: balance,
-          message: "Purchase saved and stock increased successfully."
-        });
-
-      } catch (e) {
-        return json({
-          error: "Could not save purchase. Please check the details and try again."
-        }, 500);
-      }
-    }
-
-    // ADMIN: PURCHASE HISTORY
-    if (url.pathname === "/api/purchases" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(`
-        SELECT p.*, s.name AS supplier_name
-        FROM purchases p
-        LEFT JOIN suppliers s ON s.id=p.supplier_id
-        ORDER BY p.created_at DESC
-        LIMIT 200
-      `).all();
-
-      const { results: allItems = [] } = await env.DB.prepare(
-        "SELECT * FROM purchase_items"
-      ).all();
-
-      return json({
-        purchases: results.map(p => ({
-          ...p,
-          items: allItems.filter(i => i.purchase_id === p.id)
-        }))
-      });
-    }
-
-
-    // ADMIN: SUPPLIER LEDGER
-    if (url.pathname === "/api/supplier-ledger" && req.method === "GET") {
-      const supplierId = url.searchParams.get("supplier_id");
-      if (!supplierId) return json({ error: "Supplier ID required." }, 400);
-      const supplier = await env.DB.prepare(
-        "SELECT * FROM suppliers WHERE id=?"
-      ).bind(supplierId).first();
-      if (!supplier) return json({ error: "Supplier not found." }, 404);
-
-      const [purchases, payments, returns] = await Promise.all([
-        env.DB.prepare("SELECT id,invoice_number,purchase_date,grand_total,paid_amount,balance_amount FROM purchases WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all(),
-        env.DB.prepare("SELECT * FROM supplier_payments WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all(),
-        env.DB.prepare("SELECT * FROM purchase_returns WHERE supplier_id=? ORDER BY created_at DESC").bind(supplierId).all()
-      ]);
-      const purchaseRows = purchases.results || [];
-      const paymentRows = payments.results || [];
-      const returnRows = returns.results || [];
-      const totalPurchases = purchaseRows.reduce((s,x) => s + Number(x.grand_total || 0), 0);
-      const totalPayments = paymentRows.reduce((s,x) => s + Number(x.amount || 0), 0);
-      const totalReturns = returnRows.reduce((s,x) => s + Number(x.total_amount || 0), 0);
-      const balance = Number(supplier.opening_balance || 0) + totalPurchases - totalPayments - totalReturns;
-      return json({
-        supplier,
-        purchases: purchaseRows,
-        payments: paymentRows,
-        returns: returnRows,
-        totals: { purchases: totalPurchases, payments: totalPayments, returns: totalReturns, balance }
-      });
-    }
-
-    // ADMIN: RECORD SUPPLIER PAYMENT (advance or against a purchase)
-    if (url.pathname === "/api/supplier-payments" && req.method === "POST") {
-      const p = await req.json();
-      const amount = Number(p.amount);
-      if (!requireText(p.supplier_id, 100) || !Number.isFinite(amount) || amount <= 0) {
-        return json({ error: "Valid supplier and payment amount required." }, 400);
-      }
-      const supplier = await env.DB.prepare("SELECT id FROM suppliers WHERE id=?").bind(p.supplier_id).first();
-      if (!supplier) return json({ error: "Supplier not found." }, 404);
-
-      const paymentId = crypto.randomUUID();
-      const date = p.payment_date || new Date().toISOString().slice(0,10);
-      const mode = String(p.payment_mode || "").slice(0,50);
-      const notes = String(p.notes || "").slice(0,500);
-
-      if (p.purchase_id) {
-        const purchase = await env.DB.prepare(
-          "SELECT id,balance_amount FROM purchases WHERE id=? AND supplier_id=?"
-        ).bind(p.purchase_id, p.supplier_id).first();
-        if (!purchase) return json({ error: "Purchase not found for this supplier." }, 404);
-        if (amount > Number(purchase.balance_amount || 0) + 0.000001) {
-          return json({ error: "Payment cannot exceed this purchase's outstanding balance." }, 400);
-        }
-        const results = await env.DB.batch([
-          env.DB.prepare(`
-            UPDATE purchases
-            SET paid_amount=paid_amount+?, balance_amount=MAX(0,balance_amount-?)
-            WHERE id=? AND supplier_id=? AND balance_amount>=?
-          `).bind(amount, amount, p.purchase_id, p.supplier_id, amount),
-          env.DB.prepare(`
-            INSERT INTO supplier_payments
-            (id,supplier_id,purchase_id,amount,payment_mode,payment_date,notes,created_at)
-            SELECT ?,?,?,?,?,?,?,? WHERE changes()=1
-          `).bind(paymentId,p.supplier_id,p.purchase_id,amount,mode,date,notes,Date.now())
-                  ]);
-        if (!results[1] || results[1].meta.changes !== 1) {
-          return json({ error: "Purchase balance changed. Refresh ledger and try again." }, 409);
-        }
-      } else {
-        await env.DB.prepare(`
-          INSERT INTO supplier_payments
-          (id,supplier_id,purchase_id,amount,payment_mode,payment_date,notes,created_at)
-          VALUES (?,?,?,?,?,?,?,?)
-        `).bind(paymentId,p.supplier_id,"",amount,mode,date,notes,Date.now()).run();
-      }
-      return json({ ok:true, payment_id:paymentId, message:"Supplier payment saved." });
-    }
-
-    // ADMIN: PURCHASE RETURN - atomically reduce available stock and record return
-    if (url.pathname === "/api/purchase-returns" && req.method === "POST") {
-      try {
-        const p = await req.json();
-        if (!requireText(p.purchase_id,100) || !Array.isArray(p.items) || !p.items.length || p.items.length > 50) {
-          return json({ error:"Purchase and return items are required." },400);
-        }
-        const purchase = await env.DB.prepare("SELECT * FROM purchases WHERE id=?").bind(p.purchase_id).first();
-        if (!purchase) return json({ error:"Purchase not found." },404);
-
-        const quantities = new Map();
-        const rates = new Map();
-        for (const item of p.items) {
-          const qty = Number(item.quantity);
-          if (!requireText(item.product_id,100) || !Number.isInteger(qty) || qty < 1) {
-            return json({ error:"Invalid return quantity." },400);
-          }
-          quantities.set(item.product_id,(quantities.get(item.product_id)||0)+qty);
-        }
-
-        let total = 0;
-        const returnItems = [];
-        for (const [productId,qty] of quantities) {
-          const purchased = await env.DB.prepare(`
-            SELECT COALESCE(SUM(quantity),0) AS quantity,
-                   COALESCE(SUM(purchase_rate*quantity),0) AS cost_total
-            FROM purchase_items WHERE purchase_id=? AND product_id=?
-          `).bind(p.purchase_id,productId).first();
-          if (!purchased || qty > Number(purchased.quantity)) {
-            return json({ error:"Return quantity exceeds quantity purchased." },400);
-          }
-          const previous = await env.DB.prepare(`
-            SELECT COALESCE(SUM(ri.quantity),0) AS quantity
-            FROM purchase_return_items ri
-            JOIN purchase_returns r ON r.id=ri.return_id
-            WHERE r.purchase_id=? AND ri.product_id=?
-          `).bind(p.purchase_id,productId).first();
-          if (qty + Number(previous?.quantity || 0) > Number(purchased.quantity)) {
-            return json({ error:"Some of this quantity has already been returned." },400);
-          }
-          const product = await env.DB.prepare("SELECT id,quantity FROM products WHERE id=?").bind(productId).first();
-          if (!product || Number(product.quantity) < qty) {
-            return json({ error:"Available stock is lower than the return quantity. Sold units cannot be returned from available stock." },400);
-          }
-          const rate = Number(purchased.cost_total || 0) / Number(purchased.quantity);
-          const lineTotal = rate * qty;
-          total += lineTotal;
-          returnItems.push({ id:crypto.randomUUID(), product_id:productId, quantity:qty, rate, line_total:lineTotal });
-        }
-
-        const ids = [...quantities.keys()];
-        const caseSql = ids.map(() => "WHEN ? THEN ?").join(" ");
-        const idSql = ids.map(() => "?").join(",");
-        const caseBindings = [];
-        for (const [id,qty] of quantities) caseBindings.push(id,qty);
-        const updateSql = `
-          UPDATE products
-          SET quantity=quantity-CASE id ${caseSql} ELSE 0 END
-          WHERE id IN (${idSql})
-          AND NOT EXISTS (
-            SELECT 1 FROM products
-            WHERE id IN (${idSql})
-              AND quantity < CASE id ${caseSql} ELSE 0 END
-          )
-          AND (SELECT COUNT(*) FROM products WHERE id IN (${idSql}))=?
-        `;
-        const updateBindings = [...caseBindings,...ids,...ids,...caseBindings,...ids,ids.length];
-        const returnId = crypto.randomUUID();
-        const createdAt = Date.now();
-        const statements = [
-          env.DB.prepare(updateSql).bind(...updateBindings),
-          env.DB.prepare(`
-            INSERT INTO purchase_returns
-            (id,purchase_id,supplier_id,return_date,total_amount,notes,stock_restored,created_at)
-            SELECT ?,?,?,?,?,?,1,? WHERE changes()=?
-          `).bind(returnId,p.purchase_id,purchase.supplier_id,p.return_date||new Date().toISOString().slice(0,10),total,String(p.notes||"").slice(0,500),createdAt,ids.length)
-        ];
-        for (const item of returnItems) {
-          statements.push(env.DB.prepare(`
-            INSERT INTO purchase_return_items
-            (id,return_id,product_id,quantity,rate,line_total)
-            SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM purchase_returns WHERE id=?)
-          `).bind(item.id,returnId,item.product_id,item.quantity,item.rate,item.line_total,returnId));
-        }
-        const results = await env.DB.batch(statements);
-        if (!results[1] || results[1].meta.changes !== 1) {
-          return json({ error:"Stock changed or is insufficient. Refresh stock and try again." },409);
-        }
-        return json({ ok:true,return_id:returnId,total_amount:total,message:"Purchase return saved and stock reduced." });
-      } catch (e) {
-        return json({ error:"Could not save purchase return. Please try again." },500);
-      }
-    }
-
-    // ADMIN: Save website settings
-    if (url.pathname === "/api/settings" && req.method === "PUT") {
-      const p = await req.json();
-
-      const allowed = [
-  "store_name",
-  "whatsapp",
-  "address",
-  "opening_hours",
-  "banner_image",
-  "instagram",
-  "google_map"
-];
-
-      for (const key of allowed) {
-        if (p[key] !== undefined) {
-          const value = String(p[key]).trim();
-
-          if (value.length > 520000) {
-            return json({ error: "Setting value is too large" }, 400);
-          }
-
-          await env.DB.prepare(
-            `INSERT INTO website_settings (setting_key,setting_value)
-             VALUES (?,?)
-             ON CONFLICT(setting_key)
-             DO UPDATE SET setting_value=excluded.setting_value`
-          ).bind(key, value).run();
-        }
-      }
-
-      return json({
-        ok: true,
-        message: "Settings saved successfully"
-      });
-    }
-
-    // ADMIN: View orders
-    if (url.pathname === "/api/orders" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(
-        "SELECT * FROM orders ORDER BY created_at DESC"
-      ).all();
-
-      return json({
-        orders: results.map(o => ({
-          ...o,
-          items: JSON.parse(o.items_json || "[]")
-        }))
-      });
-    }
-
-    // ADMIN: Update order status / Cancel order
-    if (url.pathname === "/api/orders" && req.method === "PUT") {
-      const p = await req.json();
-
-      if (!requireText(p.id, 100) || !requireText(p.status, 30)) {
-        return json({ error: "Order ID and status are required." }, 400);
-      }
-
-      const allowedStatuses = [
-        "Pending",
-        "Confirmed",
-        "Processing",
-        "Shipped",
-        "Delivered",
-        "Cancelled"
-      ];
-
-      if (!allowedStatuses.includes(p.status)) {
-        return json({ error: "Invalid order status." }, 400);
-      }
-
-      const order = await env.DB.prepare(
-        "SELECT * FROM orders WHERE id=?"
-      ).bind(p.id).first();
-
-      if (!order) {
-        return json({ error: "Order not found." }, 404);
-      }
-
-      if (order.status === "Cancelled" && p.status !== "Cancelled") {
-        return json({
-          error: "A cancelled order cannot be reopened."
-        }, 400);
-      }
-
-      if (p.status === "Cancelled" && order.status !== "Cancelled") {
-        const statements = [];
-
-        if (Number(order.stock_deducted) === 1 &&
-            Number(order.stock_restored) === 0) {
-          const items = JSON.parse(order.items_json || "[]");
-
-          for (const item of items) {
-            statements.push(
-              env.DB.prepare(
-                "UPDATE products SET quantity=quantity+? WHERE id=?"
-              ).bind(Number(item.quantity), item.id)
-            );
-          }
-
-          statements.push(
-            env.DB.prepare(
-              "UPDATE orders SET status='Cancelled',stock_restored=1 WHERE id=?"
-            ).bind(p.id)
-          );
-        } else {
-          statements.push(
-            env.DB.prepare(
-              "UPDATE orders SET status='Cancelled' WHERE id=?"
-            ).bind(p.id)
-          );
-        }
-
-        await env.DB.batch(statements);
-
-        return json({
-          ok: true,
-          message: "Order cancelled and stock restored."
-        });
-      }
-
-      await env.DB.prepare(
-        "UPDATE orders SET status=? WHERE id=?"
-      ).bind(p.status, p.id).run();
-
-      return json({
-        ok: true,
-        message: "Order status updated successfully."
-      });
-    }
-        // ADMIN: RETAIL BILLING - CREATE BILL
-    if (url.pathname === "/api/retail-bills" && req.method === "POST") {
-      try {
-        const p = await req.json();
-
-        if (!Array.isArray(p.items) ||
-            p.items.length === 0 ||
-            p.items.length > 50) {
-          return json({ error: "Please add products to the bill." }, 400);
-        }
-
-        const quantities = new Map();
-
-        for (const item of p.items) {
-          if (!requireText(item.id, 100)) {
-            return json({ error: "Invalid product in bill." }, 400);
-          }
-
-          const quantity = Number(item.quantity);
-
-          if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
-            return json({ error: "Invalid billing quantity." }, 400);
-          }
-
-          quantities.set(
-            item.id,
-            (quantities.get(item.id) || 0) + quantity
-          );
-        }
-
-        const items = [];
-        let subtotal = 0;
-
-        // Read current product details and calculate total on server
-        for (const [productId, quantity] of quantities) {
-          const product = await env.DB.prepare(
-            "SELECT id,name,price,image,quantity FROM products WHERE id=?"
-          ).bind(productId).first();
-
-          if (!product) {
-            return json({ error: "A product in this bill was not found." }, 400);
-          }
-
-          const price = Number(
-            String(product.price).replace(/[₹,\s]/g, "")
-          );
-
-          if (!Number.isFinite(price) || price < 0) {
-            return json({
-              error: `Invalid price for ${product.name}.`
-            }, 400);
-          }
-
-          if (Number(product.quantity) < quantity) {
-            return json({
-              error: `Only ${product.quantity} units of ${product.name} are available.`
-            }, 400);
-          }
-
-          subtotal += price * quantity;
-
-          items.push({
-            id: product.id,
-            name: product.name,
-            price,
-            quantity,
-            image: product.image
-          });
-        }
-
-        const billId = crypto.randomUUID();
-        const createdAt = Date.now();
-        const datePart = new Date(createdAt).toISOString()
-          .slice(0, 10).replace(/-/g, "");
-        const billNumber =
-          `ASD-${datePart}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-
-        const ids = [...quantities.keys()];
-        const caseSql = ids.map(() => "WHEN ? THEN ?").join(" ");
-        const idSql = ids.map(() => "?").join(",");
-        const caseBindings = [];
-
-        for (const [id, quantity] of quantities) {
-          caseBindings.push(id, quantity);
-        }
-
-        // All products are deducted together, or none are deducted.
-        const updateSql = `
-          UPDATE products
-          SET quantity = quantity - CASE id ${caseSql} ELSE 0 END
-          WHERE id IN (${idSql})
-          AND NOT EXISTS (
-            SELECT 1 FROM products
-            WHERE id IN (${idSql})
-            AND quantity < CASE id ${caseSql} ELSE 0 END
-          )
-          AND (
-            SELECT COUNT(*) FROM products WHERE id IN (${idSql})
-          ) = ?
-        `;
-
-        const updateBindings = [
-          ...caseBindings,
-          ...ids,
-          ...ids,
-          ...caseBindings,
-          ...ids,
-          ids.length
-        ];
-
-        const updateStatement = env.DB.prepare(updateSql)
-          .bind(...updateBindings);
-
-        // Insert bill only when the stock update changed every product row.
-        const insertStatement = env.DB.prepare(`
-          INSERT INTO retail_bills
-          (id,bill_number,customer_name,customer_phone,subtotal,items_json,created_at)
-          SELECT ?,?,?,?,?,?,?
-          WHERE changes() = ?
-        `).bind(
-          billId,
-          billNumber,
-          (p.customer_name || "Walk-in Customer").trim().slice(0, 100),
-          (p.customer_phone || "").trim().slice(0, 25),
-          subtotal,
-          JSON.stringify(items),
-          createdAt,
-          ids.length
-        );
-
-        const results = await env.DB.batch([
-          updateStatement,
-          insertStatement
-        ]);
-
-        if (!results[1] || results[1].meta.changes !== 1) {
-          return json({
-            error: "Stock changed or is insufficient. Refresh products and try again."
-          }, 400);
-        }
-
-        return json({
-          ok: true,
-          bill_id: billId,
-          bill_number: billNumber,
-          customer_name: (p.customer_name || "Walk-in Customer").trim(),
-          customer_phone: (p.customer_phone || "").trim(),
-          subtotal,
-          items,
-          created_at: createdAt,
-          message: "Retail bill created successfully."
-        });
-
-      } catch (e) {
-        return json({
-          error: "Could not create retail bill. Please try again."
-        }, 500);
-      }
-    }
-
-    // ADMIN: VIEW RETAIL BILL HISTORY
-    if (url.pathname === "/api/retail-bills" && req.method === "GET") {
-      const { results = [] } = await env.DB.prepare(
-        "SELECT * FROM retail_bills ORDER BY created_at DESC LIMIT 200"
-      ).all();
-
-      return json({
-        bills: results.map(b => ({
-          ...b,
-          items: JSON.parse(b.items_json || "[]")
-        }))
-      });
-    }
-
-    // ADMIN: Add product
-    if (url.pathname === "/api/products" && req.method === "POST") {
-      const p = await req.json();
-
-      if (!requireText(p.name, 200) || !p.image) {
-        return json({
-          error: "Product name and photo are required"
-        }, 400);
-      }
-
-      if (typeof p.image !== "string" || p.image.length > 520000) {
-        return json({ error: "Photo is too large" }, 413);
-      }
-
-      const quantity = p.quantity === undefined ? 0 : Number(p.quantity);
-
-      if (!validQuantity(quantity)) {
-        return json({ error: "Enter a valid product quantity." }, 400);
-      }
-
-      const id = crypto.randomUUID();
-
-      await env.DB.prepare(
-        `INSERT INTO products
-         (id,name,price,image,category,quantity,created_at)
-         VALUES (?,?,?,?,?,?,?)`
-      ).bind(
-        id,
-        p.name.trim(),
-        p.price || "",
-        p.image,
-        p.category || "",
-        quantity,
-        Date.now()
-      ).run();
-
-      return json({ ok: true, id });
-    }
-
-    // ADMIN: Update product
-    if (url.pathname === "/api/products" && req.method === "PUT") {
-      const p = await req.json();
-
-      if (!p.id || !requireText(p.name, 200) || !p.image) {
-        return json({
-          error: "Product details are incomplete"
-        }, 400);
-      }
-
-      if (typeof p.image !== "string" || p.image.length > 520000) {
-        return json({ error: "Photo is too large" }, 413);
-      }
-
-      const quantity = p.quantity === undefined ? 0 : Number(p.quantity);
-
-      if (!validQuantity(quantity)) {
-        return json({ error: "Enter a valid product quantity." }, 400);
-      }
-
-      await env.DB.prepare(
-        `UPDATE products
-         SET name=?,price=?,image=?,category=?,quantity=?
-         WHERE id=?`
-      ).bind(
-        p.name.trim(),
-        p.price || "",
-        p.image,
-        p.category || "",
-        quantity,
+    if (path === "/api/products" && request.method === "PUT") {
+      if (!await adminRequired(request, env)) return json({ error: "Unauthorized" }, 401);
+      const p = await bodyJson(request);
+      if (!p.id) return json({ error: "Product ID is required" }, 400);
+
+      await env.DB.prepare(`
+        UPDATE products
+        SET name = ?, price = ?, image = ?, category = ?, stock = ?
+        WHERE id = ?
+      `).bind(
+        safeString(p.name, 200),
+        number(p.price),
+        safeString(p.image, 1000),
+        safeString(p.category, 100),
+        number(p.stock),
         p.id
       ).run();
 
       return json({ ok: true });
     }
 
-    // ADMIN: Delete product
-    if (url.pathname === "/api/products" && req.method === "DELETE") {
-      await env.DB.prepare(
-        "DELETE FROM products WHERE id=?"
-      ).bind(url.searchParams.get("id")).run();
+    if (path === "/api/products" && request.method === "DELETE") {
+      if (!await adminRequired(request, env)) return json({ error: "Unauthorized" }, 401);
+      const productId = url.searchParams.get("id");
+      if (!productId) return json({ error: "Product ID is required" }, 400);
+      await env.DB.prepare("DELETE FROM products WHERE id = ?").bind(productId).run();
+      return json({ ok: true });
+    }
+
+    if (path === "/api/settings" && request.method === "GET") {
+      const settings = await env.DB.prepare(
+        "SELECT key, value FROM settings"
+      ).all();
+      const result = {};
+      for (const item of settings.results || []) result[item.key] = item.value;
+      return json(result);
+    }
+
+    if (path === "/api/settings" && request.method === "PUT") {
+      if (!await adminRequired(request, env)) return json({ error: "Unauthorized" }, 401);
+      const p = await bodyJson(request);
+      const allowed = [
+        "shop_name", "tagline", "phone", "address", "instagram",
+        "google_map", "logo", "currency"
+      ];
+
+      for (const key of allowed) {
+        if (p[key] !== undefined) {
+          await env.DB.prepare(`
+            INSERT INTO settings (key, value) VALUES (?, ?)
+            ON CONFLICT(key) DO UPDATE SET value = excluded.value
+          `).bind(key, safeString(p[key], 2000)).run();
+        }
+      }
 
       return json({ ok: true });
+    }
+
+    if (!await adminRequired(request, env)) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+        if (path === "/api/orders" && request.method === "GET") {
+      const orders = await env.DB.prepare(
+        "SELECT * FROM orders ORDER BY created_at DESC"
+      ).all();
+      return json(orders.results || []);
+    }
+
+    if (path === "/api/orders" && request.method === "PUT") {
+      const p = await bodyJson(request);
+      if (!p.id) return json({ error: "Order ID is required" }, 400);
+
+      const current = await env.DB.prepare(
+        "SELECT * FROM orders WHERE id = ?"
+      ).bind(p.id).first();
+
+      if (!current) return json({ error: "Order not found" }, 404);
+
+      if (p.status !== undefined) {
+        await env.DB.prepare(
+          "UPDATE orders SET status = ? WHERE id = ?"
+        ).bind(safeString(p.status, 50), p.id).run();
+      }
+
+      return json({ ok: true });
+    }
+
+    if (request.method === "DELETE" && path === "/api/orders") {
+      const orderId = url.searchParams.get("id");
+      if (!orderId) return json({ error: "Order ID is required" }, 400);
+
+      await ensureOrderStockColumns(env.DB);
+
+      const order = await env.DB.prepare(
+        "SELECT * FROM orders WHERE id = ?"
+      ).bind(orderId).first();
+
+      if (!order) return json({ error: "Order not found" }, 404);
+
+      if (number(order.stock_deducted) === 1 && number(order.stock_restored) === 0) {
+        const items = await parseItems(order.items_json);
+        for (const item of items) {
+          const productId = item.product_id || item.id;
+          const quantity = number(item.quantity);
+          if (productId && quantity > 0) {
+            await updateStock(env.DB, productId, quantity);
+          }
+        }
+      }
+
+      await env.DB.prepare("DELETE FROM orders WHERE id = ?")
+        .bind(orderId).run();
+
+      return json({ ok: true });
+    }
+
+    if (path === "/api/retail-bills" && request.method === "GET") {
+      await ensureRetailPaymentColumns(env.DB);
+      const bills = await env.DB.prepare(
+        "SELECT * FROM retail_bills ORDER BY created_at DESC"
+      ).all();
+      return json(bills.results || []);
+    }
+
+    if (path === "/api/retail-bills" && request.method === "DELETE") {
+      const billId = url.searchParams.get("id");
+      if (!billId) return json({ error: "Bill ID is required" }, 400);
+
+      const bill = await env.DB.prepare(
+        "SELECT * FROM retail_bills WHERE id = ?"
+      ).bind(billId).first();
+
+      if (!bill) return json({ error: "Bill not found" }, 404);
+
+      const items = await parseItems(bill.items_json);
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        if (productId && quantity > 0) {
+          await updateStock(env.DB, productId, quantity);
+        }
+      }
+
+      await env.DB.prepare("DELETE FROM retail_bills WHERE id = ?")
+        .bind(billId).run();
+
+      return json({ ok: true });
+    }
+
+    if (path === "/api/retail-bills" && request.method === "POST") {
+      await ensureRetailPaymentColumns(env.DB);
+
+      const p = await bodyJson(request);
+      const items = Array.isArray(p.items) ? p.items : [];
+
+      if (!items.length) return json({ error: "No items in bill" }, 400);
+
+      const paymentMode = String(p.payment_mode || "Cash");
+      const subtotal = number(p.total);
+      const paidAmount = number(p.paid_amount, subtotal);
+      const balanceAmount = Math.max(0, subtotal - paidAmount);
+
+      if (!["Cash", "UPI/Online", "Credit", "Partial"].includes(paymentMode)) {
+        return json({ error: "Invalid payment method" }, 400);
+      }
+
+      if (
+        subtotal <= 0 ||
+        paidAmount < 0 ||
+        paidAmount > subtotal ||
+        ((paymentMode === "Cash" || paymentMode === "UPI/Online") && Math.abs(paidAmount - subtotal) > 0.009) ||
+        (paymentMode === "Credit" && paidAmount !== 0) ||
+        (paymentMode === "Partial" && (paidAmount <= 0 || paidAmount >= subtotal))
+      ) {
+        return json({ error: "Payment amount does not match payment method" }, 400);
+      }
+
+      const billId = id();
+      const billNo = "RB-" + Date.now().toString().slice(-8);
+      const createdAt = now();
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        if (!productId || quantity <= 0) {
+          return json({ error: "Invalid bill item" }, 400);
+        }
+
+        const product = await getProduct(env.DB, productId);
+        if (!product) return json({ error: "Product not found: " + productId }, 400);
+        if (number(product.stock) < quantity) {
+          return json({ error: "Insufficient stock for " + product.name }, 400);
+        }
+      }
+
+      const statements = [];
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        const product = await getProduct(env.DB, productId);
+        const price = number(item.price, number(product.price));
+        const lineTotal = price * quantity;
+
+        statements.push(
+          env.DB.prepare(
+            "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+          ).bind(quantity, productId)
+        );
+      }
+
+      statements.push(
+        env.DB.prepare(`
+          INSERT INTO retail_bills
+          (id, bill_no, customer_name, customer_phone, items_json, total,
+           payment_mode, paid_amount, balance_amount, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          billId,
+          billNo,
+          safeString(p.customer_name || "Walk-in Customer", 200),
+          safeString(p.customer_phone, 30),
+          JSON.stringify(items),
+          subtotal,
+          paymentMode,
+          paidAmount,
+          balanceAmount,
+          createdAt
+        )
+      );
+
+      await env.DB.batch(statements);
+
+      return json({
+        ok: true,
+        id: billId,
+        bill_no: billNo,
+        total: subtotal,
+        payment_mode: paymentMode,
+        paid_amount: paidAmount,
+        balance_amount: balanceAmount
+      });
+    }
+        if (path === "/api/purchases" && request.method === "GET") {
+      const purchases = await env.DB.prepare(
+        "SELECT * FROM purchases ORDER BY created_at DESC"
+      ).all();
+
+      const allItems = await env.DB.prepare(
+        "SELECT * FROM purchase_items ORDER BY rowid ASC"
+      ).all();
+
+      const allReturns = await env.DB.prepare(
+        "SELECT * FROM purchase_returns ORDER BY created_at DESC"
+      ).all();
+
+      const result = (purchases.results || []).map(p => ({
+        ...p,
+        items: (allItems.results || []).filter(x => x.purchase_id === p.id),
+        returns: (allReturns.results || []).filter(x => x.purchase_id === p.id)
+      }));
+
+      return json(result);
+    }
+
+    if (path === "/api/purchases" && request.method === "POST") {
+      const p = await bodyJson(request);
+      const items = Array.isArray(p.items) ? p.items : [];
+      if (!items.length) return json({ error: "Add at least one product" }, 400);
+
+      const purchaseId = id();
+      const createdAt = now();
+      const purchaseDate = safeString(p.purchase_date, 30) || new Date().toISOString().slice(0, 10);
+
+      let subtotal = 0;
+      let gstTotal = 0;
+      let discountTotal = 0;
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        const rate = number(item.purchase_rate);
+        if (!productId || quantity <= 0 || rate < 0) {
+          return json({ error: "Invalid purchase item" }, 400);
+        }
+        const product = await getProduct(env.DB, productId);
+        if (!product) return json({ error: "Product not found" }, 400);
+
+        const gross = quantity * rate;
+        const discount = number(item.discount);
+        const gstRate = number(item.gst_rate);
+        const taxable = Math.max(0, gross - discount);
+        const gst = taxable * gstRate / 100;
+
+        subtotal += gross;
+        discountTotal += discount;
+        gstTotal += gst;
+      }
+
+      const otherCost = number(p.other_cost);
+      const grandTotal = Math.max(0, subtotal - discountTotal + gstTotal + otherCost);
+      const paidAmount = Math.min(grandTotal, Math.max(0, number(p.paid_amount)));
+      const balanceAmount = Math.max(0, grandTotal - paidAmount);
+
+      const statements = [];
+
+      statements.push(env.DB.prepare(`
+        INSERT INTO purchases
+        (id, supplier_id, invoice_number, purchase_date, invoice_file,
+         subtotal, discount_total, gst_total, other_cost, grand_total,
+         paid_amount, balance_amount, payment_mode, notes, status,
+         stock_added, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'received', 1, ?)
+      `).bind(
+        purchaseId,
+        p.supplier_id || null,
+        safeString(p.invoice_number, 100),
+        purchaseDate,
+        safeString(p.invoice_file, 2000),
+        subtotal,
+        discountTotal,
+        gstTotal,
+        otherCost,
+        grandTotal,
+        paidAmount,
+        balanceAmount,
+        safeString(p.payment_mode, 50),
+        safeString(p.notes, 1000),
+        createdAt
+      ));
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        const rate = number(item.purchase_rate);
+        const product = await getProduct(env.DB, productId);
+        const gross = quantity * rate;
+        const discount = number(item.discount);
+        const gstRate = number(item.gst_rate);
+        const taxable = Math.max(0, gross - discount);
+        const gst = taxable * gstRate / 100;
+        const lineTotal = taxable + gst;
+
+        statements.push(env.DB.prepare(`
+          INSERT INTO purchase_items
+          (id, purchase_id, product_id, product_name, quantity,
+           purchase_rate, selling_price, discount, gst_rate, line_total)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          id(),
+          purchaseId,
+          productId,
+          product.name,
+          quantity,
+          rate,
+          number(item.selling_price),
+          discount,
+          gstRate,
+          lineTotal
+        ));
+
+        statements.push(env.DB.prepare(
+          "UPDATE products SET stock = COALESCE(stock, 0) + ?, price = ? WHERE id = ?"
+        ).bind(quantity, number(item.selling_price, number(product.price)), productId));
+      }
+
+      if (p.supplier_id && paidAmount > 0) {
+        statements.push(env.DB.prepare(`
+          INSERT INTO supplier_payments
+          (id, supplier_id, purchase_id, amount, payment_mode, payment_date, notes, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          id(),
+          p.supplier_id,
+          purchaseId,
+          paidAmount,
+          safeString(p.payment_mode, 50),
+          purchaseDate,
+          "Payment at purchase entry",
+          createdAt
+        ));
+      }
+
+      await env.DB.batch(statements);
+      return json({ ok: true, id: purchaseId, grand_total: grandTotal });
+    }
+
+    if (path === "/api/purchases" && request.method === "DELETE") {
+      const purchaseId = url.searchParams.get("id");
+      if (!purchaseId) return json({ error: "Purchase ID is required" }, 400);
+
+      const purchase = await env.DB.prepare(
+        "SELECT * FROM purchases WHERE id = ?"
+      ).bind(purchaseId).first();
+
+      if (!purchase) return json({ error: "Purchase not found" }, 404);
+
+      const returned = await env.DB.prepare(
+        "SELECT COUNT(*) AS total FROM purchase_returns WHERE purchase_id = ?"
+      ).bind(purchaseId).first();
+
+      if (number(returned?.total) > 0) {
+        return json({ error: "Delete purchase returns first" }, 409);
+      }
+
+      const items = await env.DB.prepare(
+        "SELECT * FROM purchase_items WHERE purchase_id = ?"
+      ).bind(purchaseId).all();
+
+      for (const item of items.results || []) {
+        const product = await getProduct(env.DB, item.product_id);
+        if (!product || number(product.stock) < number(item.quantity)) {
+          return json({
+            error: "Some purchased stock has already been sold or used. Adjust stock first."
+          }, 409);
+        }
+      }
+
+      const statements = [];
+      for (const item of items.results || []) {
+        statements.push(env.DB.prepare(
+          "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+        ).bind(number(item.quantity), item.product_id));
+      }
+
+      statements.push(env.DB.prepare(
+        "DELETE FROM supplier_payments WHERE purchase_id = ?"
+      ).bind(purchaseId));
+      statements.push(env.DB.prepare(
+        "DELETE FROM purchase_items WHERE purchase_id = ?"
+      ).bind(purchaseId));
+      statements.push(env.DB.prepare(
+        "DELETE FROM purchases WHERE id = ?"
+      ).bind(purchaseId));
+
+      await env.DB.batch(statements);
+      return json({ ok: true });
+    }
+
+    if (path === "/api/suppliers" && request.method === "GET") {
+      const suppliers = await env.DB.prepare(
+        "SELECT * FROM suppliers ORDER BY name ASC"
+      ).all();
+      return json(suppliers.results || []);
+    }
+
+    if (path === "/api/suppliers" && request.method === "POST") {
+      const p = await bodyJson(request);
+      const name = safeString(p.name, 200);
+      if (!name) return json({ error: "Supplier name is required" }, 400);
+
+      const supplierId = id();
+      await env.DB.prepare(`
+        INSERT INTO suppliers (id, name, phone, email, address, opening_balance, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        supplierId,
+        name,
+        safeString(p.phone, 30),
+        safeString(p.email, 200),
+        safeString(p.address, 1000),
+        number(p.opening_balance),
+        now()
+      ).run();
+
+      return json({ ok: true, id: supplierId });
+    }
+
+    if (path === "/api/suppliers" && request.method === "DELETE") {
+      const supplierId = url.searchParams.get("id");
+      if (!supplierId) return json({ error: "Supplier ID is required" }, 400);
+
+      await env.DB.prepare(
+        "UPDATE purchases SET supplier_id = NULL WHERE supplier_id = ?"
+      ).bind(supplierId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM supplier_payments WHERE supplier_id = ?"
+      ).bind(supplierId).run();
+
+      await env.DB.prepare(
+        "DELETE FROM suppliers WHERE id = ?"
+      ).bind(supplierId).run();
+
+      return json({ ok: true });
+    }
+        if (path === "/api/supplier-payments" && request.method === "GET") {
+      const payments = await env.DB.prepare(
+        "SELECT * FROM supplier_payments ORDER BY payment_date DESC, created_at DESC"
+      ).all();
+      return json(payments.results || []);
+    }
+
+    if (path === "/api/supplier-payments" && request.method === "POST") {
+      const p = await bodyJson(request);
+      if (!p.supplier_id) return json({ error: "Supplier is required" }, 400);
+
+      const amount = number(p.amount);
+      if (amount <= 0) return json({ error: "Enter a valid payment amount" }, 400);
+
+      const paymentId = id();
+      const paymentDate = safeString(p.payment_date, 30) || new Date().toISOString().slice(0, 10);
+
+      await env.DB.prepare(`
+        INSERT INTO supplier_payments
+        (id, supplier_id, purchase_id, amount, payment_mode, payment_date, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).bind(
+        paymentId,
+        p.supplier_id,
+        p.purchase_id || "",
+        amount,
+        safeString(p.payment_mode, 50),
+        paymentDate,
+        safeString(p.notes, 1000),
+        now()
+      ).run();
+
+      if (p.purchase_id) {
+        await env.DB.prepare(`
+          UPDATE purchases
+          SET paid_amount = COALESCE(paid_amount, 0) + ?,
+              balance_amount = MAX(0, COALESCE(balance_amount, 0) - ?)
+          WHERE id = ?
+        `).bind(amount, amount, p.purchase_id).run();
+      }
+
+      return json({ ok: true, id: paymentId });
+    }
+
+    if (path === "/api/supplier-payments" && request.method === "DELETE") {
+      const paymentId = url.searchParams.get("id");
+      if (!paymentId) return json({ error: "Payment ID is required" }, 400);
+
+      const payment = await env.DB.prepare(
+        "SELECT * FROM supplier_payments WHERE id = ?"
+      ).bind(paymentId).first();
+
+      if (!payment) return json({ error: "Payment not found" }, 404);
+
+      if (payment.purchase_id) {
+        await env.DB.prepare(`
+          UPDATE purchases
+          SET paid_amount = MAX(0, COALESCE(paid_amount, 0) - ?),
+              balance_amount = COALESCE(balance_amount, 0) + ?
+          WHERE id = ?
+        `).bind(payment.amount, payment.amount, payment.purchase_id).run();
+      }
+
+      await env.DB.prepare(
+        "DELETE FROM supplier_payments WHERE id = ?"
+      ).bind(paymentId).run();
+
+      return json({ ok: true });
+    }
+
+    if (path === "/api/supplier-ledger" && request.method === "GET") {
+      const supplierId = url.searchParams.get("supplier_id");
+      if (!supplierId) return json({ error: "Supplier ID is required" }, 400);
+
+      const supplier = await env.DB.prepare(
+        "SELECT * FROM suppliers WHERE id = ?"
+      ).bind(supplierId).first();
+
+      if (!supplier) return json({ error: "Supplier not found" }, 404);
+
+      const purchases = await env.DB.prepare(
+        "SELECT * FROM purchases WHERE supplier_id = ? ORDER BY purchase_date DESC"
+      ).bind(supplierId).all();
+
+      const payments = await env.DB.prepare(
+        "SELECT * FROM supplier_payments WHERE supplier_id = ? ORDER BY payment_date DESC"
+      ).bind(supplierId).all();
+
+      const returns = await env.DB.prepare(
+        "SELECT * FROM purchase_returns WHERE supplier_id = ? ORDER BY return_date DESC"
+      ).bind(supplierId).all();
+
+      const purchaseTotal = (purchases.results || []).reduce((sum, p) => sum + number(p.grand_total), 0);
+      const paymentTotal = (payments.results || []).reduce((sum, p) => sum + number(p.amount), 0);
+      const returnTotal = (returns.results || []).reduce((sum, p) => sum + number(p.total_amount), 0);
+
+      return json({
+        supplier,
+        purchases: purchases.results || [],
+        payments: payments.results || [],
+        returns: returns.results || [],
+        balance: number(supplier.opening_balance) + purchaseTotal - paymentTotal - returnTotal
+      });
+    }
+
+    if (path === "/api/purchase-returns" && request.method === "POST") {
+      const p = await bodyJson(request);
+      const purchaseId = p.purchase_id;
+      const items = Array.isArray(p.items) ? p.items : [];
+
+      if (!purchaseId || !items.length) {
+        return json({ error: "Purchase and return items are required" }, 400);
+      }
+
+      const purchase = await env.DB.prepare(
+        "SELECT * FROM purchases WHERE id = ?"
+      ).bind(purchaseId).first();
+
+      if (!purchase) return json({ error: "Purchase not found" }, 404);
+
+      const returnId = id();
+      const returnDate = safeString(p.return_date, 30) || new Date().toISOString().slice(0, 10);
+      let totalAmount = 0;
+      const statements = [];
+
+      for (const item of items) {
+        const productId = item.product_id;
+        const quantity = number(item.quantity);
+        const rate = number(item.rate);
+
+        if (!productId || quantity <= 0) {
+          return json({ error: "Invalid return item" }, 400);
+        }
+
+        const product = await getProduct(env.DB, productId);
+        if (!product || number(product.stock) < quantity) {
+          return json({ error: "Insufficient stock to return this product" }, 400);
+        }
+
+        const lineTotal = quantity * rate;
+        totalAmount += lineTotal;
+
+        statements.push(env.DB.prepare(
+          "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+        ).bind(quantity, productId));
+
+        statements.push(env.DB.prepare(`
+          INSERT INTO purchase_return_items
+          (id, return_id, product_id, quantity, rate, line_total)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `).bind(id(), returnId, productId, quantity, rate, lineTotal));
+      }
+
+      statements.push(env.DB.prepare(`
+        INSERT INTO purchase_returns
+        (id, purchase_id, supplier_id, return_date, total_amount, notes, stock_restored, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+      `).bind(
+        returnId,
+        purchaseId,
+        purchase.supplier_id,
+        returnDate,
+        totalAmount,
+        safeString(p.notes, 1000),
+        now()
+      ));
+
+      await env.DB.batch(statements);
+      return json({ ok: true, id: returnId, total_amount: totalAmount });
+    }
+
+    if (path === "/api/purchase-returns" && request.method === "DELETE") {
+      const returnId = url.searchParams.get("id");
+      if (!returnId) return json({ error: "Return ID is required" }, 400);
+
+      const items = await env.DB.prepare(
+        "SELECT * FROM purchase_return_items WHERE return_id = ?"
+      ).bind(returnId).all();
+
+      const statements = [];
+      for (const item of items.results || []) {
+        statements.push(env.DB.prepare(
+          "UPDATE products SET stock = COALESCE(stock, 0) + ? WHERE id = ?"
+        ).bind(number(item.quantity), item.product_id));
+      }
+
+      statements.push(env.DB.prepare(
+        "DELETE FROM purchase_return_items WHERE return_id = ?"
+      ).bind(returnId));
+
+      statements.push(env.DB.prepare(
+        "DELETE FROM purchase_returns WHERE id = ?"
+      ).bind(returnId));
+
+      await env.DB.batch(statements);
+      return json({ ok: true });
+    }
+
+    if (path === "/api/retail-bills" && request.method === "GET") {
+      await ensureRetailPaymentColumns(env.DB);
+      const bills = await env.DB.prepare(
+        "SELECT * FROM retail_bills ORDER BY created_at DESC"
+      ).all();
+      return json(bills.results || []);
+    }
+
+    if (path === "/api/retail-bills" && request.method === "POST") {
+      await ensureRetailPaymentColumns(env.DB);
+      const p = await bodyJson(request);
+      const items = Array.isArray(p.items) ? p.items : [];
+
+      if (!items.length) return json({ error: "No items in bill" }, 400);
+
+      const paymentMode = String(p.payment_mode || "Cash");
+      const subtotal = number(p.total);
+      const paidAmount = number(p.paid_amount, subtotal);
+      const balanceAmount = Math.max(0, subtotal - paidAmount);
+
+      if (!["Cash", "UPI/Online", "Credit", "Partial"].includes(paymentMode)) {
+        return json({ error: "Invalid payment method" }, 400);
+      }
+
+      if (
+        subtotal <= 0 ||
+        paidAmount < 0 ||
+        paidAmount > subtotal ||
+        ((paymentMode === "Cash" || paymentMode === "UPI/Online") && Math.abs(paidAmount - subtotal) > 0.009) ||
+        (paymentMode === "Credit" && paidAmount !== 0) ||
+        (paymentMode === "Partial" && (paidAmount <= 0 || paidAmount >= subtotal))
+      ) {
+        return json({ error: "Payment amount does not match payment method" }, 400);
+      }
+
+      const billId = id();
+      const billNo = "RB-" + Date.now().toString().slice(-8);
+      const createdAt = now();
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        if (!productId || quantity <= 0) {
+          return json({ error: "Invalid bill item" }, 400);
+        }
+
+        const product = await getProduct(env.DB, productId);
+        if (!product) return json({ error: "Product not found: " + productId }, 400);
+        if (number(product.stock) < quantity) {
+          return json({ error: "Insufficient stock for " + product.name }, 400);
+        }
+      }
+
+      const statements = [];
+
+      for (const item of items) {
+        const productId = item.product_id || item.id;
+        const quantity = number(item.quantity);
+        statements.push(
+          env.DB.prepare(
+            "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+          ).bind(quantity, productId)
+        );
+      }
+
+      statements.push(
+        env.DB.prepare(`
+          INSERT INTO retail_bills
+          (id, bill_no, customer_name, customer_phone, items_json, total,
+           payment_mode, paid_amount, balance_amount, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).bind(
+          billId,
+          billNo,
+          safeString(p.customer_name || "Walk-in Customer", 200),
+          safeString(p.customer_phone, 30),
+          JSON.stringify(items),
+          subtotal,
+          paymentMode,
+          paidAmount,
+          balanceAmount,
+          createdAt
+        )
+      );
+
+      await env.DB.batch(statements);
+
+      return json({
+        ok: true,
+        id: billId,
+        bill_no: billNo,
+        total: subtotal,
+        payment_mode: paymentMode,
+        paid_amount: paidAmount,
+        balance_amount: balanceAmount
+      });
     }
 
     return json({ error: "Not found" }, 404);
