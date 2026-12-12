@@ -286,15 +286,20 @@ if(!quiet)alert(t('added'));
 return true;
 }
 
+/* FIX: cart quantity and available stock are now separate values */
 function cartProducts(){
 return Object.entries(cart).map(([id,q])=>{
 const p=allProducts.find(x=>String(x.id)===String(id));
-return p?{...p,quantity:q}:null;
+return p?{
+...p,
+stockAvailable:stockOf(p),
+cartQuantity:q
+}:null;
 }).filter(Boolean);
 }
 
 function subtotal(){
-return cartProducts().reduce((sum,p)=>sum+priceOf(p)*p.quantity,0);
+return cartProducts().reduce((sum,p)=>sum+priceOf(p)*p.cartQuantity,0);
 }
 
 function updateCartCount(){
@@ -335,8 +340,8 @@ const price=document.createElement('div');
 price.textContent='₹'+money(priceOf(p))+' each';
 
 const stock=document.createElement('div');
-stock.className='stock '+(stockOf(p)>0?'available':'unavailable');
-stock.textContent=t('stock')+' '+stockOf(p);
+stock.className='stock '+(p.stockAvailable>0?'available':'unavailable');
+stock.textContent=t('stock')+' '+p.stockAvailable;
 
 info.append(title,price,stock);
 
@@ -348,11 +353,11 @@ minus.textContent='−';
 minus.onclick=()=>changeQty(p.id,-1);
 
 const number=document.createElement('span');
-number.textContent=p.quantity;
+number.textContent=p.cartQuantity;
 
 const plus=document.createElement('button');
 plus.textContent='+';
-plus.disabled=p.quantity>=stockOf(p);
+plus.disabled=p.cartQuantity>=p.stockAvailable;
 plus.onclick=()=>changeQty(p.id,1);
 
 qty.append(minus,number,plus);
@@ -440,9 +445,14 @@ alert(t('emptyError'));
 return;
 }
 
-const unavailable=items.some(p=>p.quantity>stockOf(p)||stockOf(p)<=0);
+/* Check actual available stock before submitting */
+const unavailable=items.some(p=>
+p.cartQuantity>p.stockAvailable||p.stockAvailable<=0
+);
+
 if(unavailable){
 alert(t('stockChanged'));
+await loadProducts();
 openCart();
 return;
 }
@@ -458,7 +468,7 @@ city:$('city').value.trim(),
 state:$('state').value.trim(),
 pincode:$('pincode').value.trim(),
 delivery_location:location,
-items:items.map(p=>({id:p.id,quantity:p.quantity}))
+items:items.map(p=>({id:p.id,quantity:p.cartQuantity}))
 };
 
 $('submitBtn').disabled=true;
