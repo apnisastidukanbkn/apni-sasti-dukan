@@ -1,770 +1,336 @@
-
 <!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Apni Sasti Dukan - Admin Dashboard</title>
+<title>Apni Sasti Dukan - Admin</title>
 <style>
-*{box-sizing:border-box}
-body{font-family:Arial,sans-serif;margin:0;background:#f4f6f9;color:#222}
-.wrap{max-width:1150px;margin:25px auto;padding:16px}
-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px}
-h1{font-size:25px;margin:0}
-.panel{background:white;padding:20px;border-radius:12px;margin-bottom:18px;box-shadow:0 2px 9px #0000000c}
-input,select,button{box-sizing:border-box;padding:11px;margin:6px 0;font-size:15px}
-input,select{width:100%;border:1px solid #ccc;border-radius:6px;background:white}
-button{background:#d35400;color:white;border:0;border-radius:6px;cursor:pointer}
-button:hover{opacity:.9}
-button:disabled{opacity:.45;cursor:not-allowed}
-.green{background:#16834a}
-.dark{background:#333}
-.red{background:#c0392b}
-.blue{background:#2874a6}
-.hidden{display:none}
-.muted{color:#666}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin-bottom:18px}
-.stat{background:white;padding:18px;border-radius:12px;box-shadow:0 2px 9px #0000000c}
-.stat small{color:#666}
-.stat h2{font-size:28px;margin:10px 0 0}
-.item{border-top:1px solid #ddd;padding:14px 0;display:flex;align-items:center;gap:13px;flex-wrap:wrap}
-.item img{width:65px;height:65px;object-fit:contain}
-.item-info{flex:1;min-width:150px;line-height:1.6}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.actions button{width:auto}
-.order{border:1px solid #ddd;padding:15px;border-radius:9px;margin:12px 0;background:#fff}
-.order h3{margin-top:0;overflow-wrap:anywhere}
-.details{line-height:1.8;overflow-wrap:anywhere}
-.status{font-weight:bold;color:#d35400}
-.stock{font-weight:bold;color:#16834a}
-.out{color:#c0392b}
-.section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-label{display:block;margin-top:10px;font-size:14px;font-weight:bold}
-#msg,#settingsMsg,#orderMsg,#billingMsg{font-size:14px}
-.bill-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;border-bottom:1px solid #ddd;padding:12px 0}
-.bill-row .bill-info{flex:1;min-width:150px;line-height:1.6}
-.bill-row input{width:90px;margin:0}
-.bill-total{font-size:22px;font-weight:bold;margin:15px 0}
-.bill-table{width:100%;border-collapse:collapse;margin-top:12px}
-.bill-table th,.bill-table td{border:1px solid #ddd;padding:9px;text-align:left}
-.bill-table th{background:#f3f3f3}
-@media(max-width:600px){
-.wrap{padding:10px;margin:10px auto}
-.panel{padding:14px}
-h1{font-size:21px}
-.bill-table{font-size:13px}
-.bill-table th,.bill-table td{padding:6px}
-}
+:root{--orange:#d35400;--orange2:#f07824;--ink:#202735;--muted:#77808d;--bg:#f4f6fa;--line:#e8ebf0;--white:#fff}
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select{font:inherit}button{border:0;border-radius:9px;padding:11px 15px;background:var(--orange);color:#fff;cursor:pointer;font-weight:600}button:hover{filter:brightness(.96)}button:disabled{opacity:.5;cursor:not-allowed}
+input,select{width:100%;padding:12px;border:1px solid #d9dee7;border-radius:9px;background:#fff;color:var(--ink);margin:5px 0}
+label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+#login{max-width:420px;margin:9vh auto;padding:28px;background:#fff;border-radius:18px;box-shadow:0 12px 40px #18243a12}
+#login h2{margin-top:0}.login-brand{color:var(--orange);font-weight:800;font-size:22px;margin-bottom:20px}
+.app-shell{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
+.sidebar{background:#202735;color:#fff;padding:22px 15px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{font-size:19px;font-weight:800;padding:5px 10px 24px;line-height:1.35}.brand span{color:#ff9a50}
+.nav-label{font-size:10px;color:#9ca6b5;font-weight:700;letter-spacing:1.2px;padding:15px 10px 7px}
+.nav-btn{display:flex;align-items:center;gap:11px;width:100%;text-align:left;background:transparent;color:#dce2eb;padding:12px 11px;margin:3px 0;border-radius:9px;font-weight:600}
+.nav-btn.active,.nav-btn:hover{background:#394354;color:#fff}.nav-icon{width:22px;text-align:center;font-size:17px}
+.side-bottom{margin-top:25px;border-top:1px solid #3d4655;padding:15px 8px}
+.main{min-width:0;padding:26px 30px 50px}.topbar{display:flex;justify-content:space-between;align-items:center;gap:15px;margin-bottom:24px}
+.topbar h1{font-size:25px;margin:0}.topbar p{margin:5px 0 0;color:var(--muted);font-size:13px}
+.top-actions{display:flex;gap:8px;align-items:center}.light-btn{background:#fff;color:#333;border:1px solid var(--line)}
+.page{display:none}.page.active{display:block}.page-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:17px}
+.page-head h2{margin:0;font-size:21px}.page-head p{margin:5px 0 0;color:var(--muted);font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:20px}
+.stat,.panel,.module-card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 3px 14px #1c2b4410}
+.stat{padding:18px}.stat small{color:var(--muted);font-weight:600}.stat strong{display:block;font-size:27px;margin-top:9px}
+.panel{padding:20px;margin-bottom:17px}.panel h3{margin:0 0 14px;font-size:17px}
+.module-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}
+.module-card{padding:20px;text-align:left;color:var(--ink);background:#fff;min-height:130px;transition:.15s}
+.module-card:hover{border-color:#f2a16b;transform:translateY(-2px)}
+.module-card .ico{font-size:25px;margin-bottom:13px}.module-card b{display:block;font-size:15px}.module-card small{display:block;color:var(--muted);margin-top:6px;line-height:1.4}
+.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px}.full{grid-column:1/-1}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.green{background:#16834a}.dark{background:#343c49}.red{background:#c0392b}.blue{background:#2874a6}
+.item{border-top:1px solid var(--line);padding:13px 0;display:flex;align-items:center;gap:13px;flex-wrap:wrap}.item img{width:58px;height:58px;object-fit:contain;background:#fafafa;border-radius:8px}.item-info{flex:1;min-width:140px;line-height:1.6}
+.section-title{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}.order{border:1px solid var(--line);padding:16px;border-radius:12px;margin:12px 0;background:#fff}.order h3{margin:0 0 10px;overflow-wrap:anywhere}.details{line-height:1.8;overflow-wrap:anywhere}
+.status{font-weight:bold;color:var(--orange)}.stock{font-weight:bold;color:#16834a}.out{color:#c0392b}
+.bill-layout{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(320px,.95fr);gap:16px;align-items:start}
+.bill-row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:11px 0}.bill-info{flex:1;min-width:120px;line-height:1.55}.bill-row button{padding:8px 11px}.bill-row input{width:76px;margin:0}
+.bill-total{font-size:23px;font-weight:800;margin:16px 0}.cart-panel{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fff}
+.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;margin-top:10px}th,td{border-bottom:1px solid var(--line);padding:10px;text-align:left;font-size:13px}th{background:#f7f8fa}
+.notice{padding:13px;border-radius:10px;background:#fff6ef;color:#8b3b08;font-size:13px;line-height:1.5}
+#msg,#settingsMsg,#orderMsg,#billingMsg{font-size:13px;min-height:18px}
+.mobile-menu{display:none}
+#printerSettings{max-width:680px}
+@media(max-width:900px){.app-shell{grid-template-columns:1fr}.sidebar{height:auto;position:relative;padding:12px}.brand{padding:4px 8px 12px}.nav-area{display:flex;overflow:auto;gap:5px}.nav-label,.side-bottom{display:none}.nav-btn{width:auto;white-space:nowrap;padding:10px}.main{padding:20px}.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:620px){.main{padding:15px}.topbar{align-items:flex-start}.topbar h1{font-size:20px}.module-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.module-card{padding:14px;min-height:120px}.bill-layout{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}.full{grid-column:auto}.stats{gap:9px}.stat{padding:13px}.stat strong{font-size:23px}}
 @media print{
-body{background:white}
-body *{visibility:hidden}
-#printArea,#printArea *{visibility:visible}
-#printArea{display:block!important;position:absolute;left:0;top:0;width:100%;padding:20px}
+  body{background:#fff!important}
+  body *{visibility:hidden!important}
+  #printArea,#printArea *{visibility:visible!important}
+  #printArea{display:block!important;position:absolute!important;left:0!important;top:0!important;margin:0!important;padding:2mm!important;color:#000!important;background:#fff!important}
+  #printArea.receipt{width:var(--receipt-width,58mm)!important;max-width:var(--receipt-width,58mm)!important;font-family:Arial,sans-serif!important;font-size:10px!important}
+  #printArea.receipt h1{font-size:15px!important;margin:0 0 4px!important;text-align:center}
+  #printArea.receipt p{margin:3px 0!important}
+  #printArea.receipt table{width:100%!important;border-collapse:collapse!important;font-size:9px!important}
+  #printArea.receipt th,#printArea.receipt td{padding:3px 1px!important;border-bottom:1px dashed #555!important;border-top:0!important;border-left:0!important;border-right:0!important;font-size:9px!important}
+  #printArea.receipt th{background:#fff!important}
+  #printArea.receipt .receipt-total{text-align:right;font-size:13px!important;font-weight:bold;margin-top:7px!important}
+  #printArea.receipt .center{text-align:center}
+  #printArea.a4{width:190mm!important;padding:8mm!important}
+  #printArea.a4 table{width:100%;border-collapse:collapse}
+  #printArea.a4 th,#printArea.a4 td{border:1px solid #aaa;padding:7px}
 }
 </style>
 </head>
 <body>
-<div class="wrap">
-
-<header>
-<h1>Apni Sasti Dukan</h1>
-<button onclick="logout()">Logout</button>
-</header>
-
-<section id="login" class="panel">
-<h2>Admin Login</h2>
-<input id="password" type="password" placeholder="Admin password">
-<button onclick="login()">Login</button>
-<p id="loginmsg"></p>
+<section id="login">
+  <div class="login-brand">Apni Sasti Dukan</div>
+  <h2>Admin Login</h2>
+  <input id="password" type="password" placeholder="Admin password">
+  <button onclick="login()">Login</button>
+  <p id="loginmsg" class="muted"></p>
 </section>
 
-<section id="app" class="hidden">
+<div id="app" class="app-shell hidden">
+  <aside class="sidebar">
+    <div class="brand">Apni <span>Sasti</span> Dukan<br><small style="font-size:11px;color:#aeb7c5;font-weight:400">Business Management</small></div>
+    <div class="nav-area">
+      <div style="width:100%">
+        <div class="nav-label">MAIN MENU</div>
+        <button class="nav-btn active" data-page="dashboard" onclick="showPage('dashboard')"><span class="nav-icon">▦</span>Dashboard</button>
+        <button class="nav-btn" data-page="billing" onclick="showPage('billing')"><span class="nav-icon">▤</span>Retail Billing</button>
+        <button class="nav-btn" data-page="orders" onclick="showPage('orders')"><span class="nav-icon">🛍</span>Online Orders</button>
+        <div class="nav-label">INVENTORY</div>
+        <button class="nav-btn" data-page="products" onclick="showPage('products')"><span class="nav-icon">▣</span>Products</button>
+        <button class="nav-btn" data-page="stock" onclick="showPage('stock')"><span class="nav-icon">▤</span>Stock Management</button>
+        <div class="nav-label">BUSINESS</div>
+        <button class="nav-btn" data-page="purchases" onclick="showPage('purchases')"><span class="nav-icon">＋</span>Purchase Entry</button>
+        <button class="nav-btn" data-page="purchaseHistory" onclick="showPage('purchaseHistory')"><span class="nav-icon">▧</span>Purchase History</button>
+        <button class="nav-btn" data-page="suppliers" onclick="showPage('suppliers')"><span class="nav-icon">♙</span>Suppliers</button>
+        <button class="nav-btn" data-page="reports" onclick="showPage('reports')"><span class="nav-icon">▥</span>Sales Reports</button>
+        <button class="nav-btn" data-page="customers" onclick="showPage('customers')"><span class="nav-icon">♧</span>Customers & Udhaar</button>
+        <div class="nav-label">SETUP</div>
+        <button class="nav-btn" data-page="settings" onclick="showPage('settings')"><span class="nav-icon">⚙</span>Website Settings</button>
+        <button class="nav-btn" data-page="printer" onclick="showPage('printer')"><span class="nav-icon">▤</span>Printer Settings</button>
+      </div>
+    </div>
+    <div class="side-bottom"><button class="nav-btn" onclick="logout()">↪ Logout</button></div>
+  </aside>
 
-<div class="grid">
-<div class="stat"><small>Total Products</small><h2 id="totalProducts">0</h2></div>
-<div class="stat"><small>Total Orders</small><h2 id="totalOrders">0</h2></div>
-<div class="stat"><small>Pending Orders</small><h2 id="pendingOrders">0</h2></div>
-<div class="stat"><small>Out of Stock</small><h2 id="outProducts">0</h2></div>
-</div>
+  <main class="main">
+    <header class="topbar">
+      <div><h1 id="pageTitle">Dashboard</h1><p id="pageSubtitle">Your shop at a glance</p></div>
+      <div class="top-actions"><button class="light-btn" onclick="showPage('printer')">Printer Setup</button><button onclick="logout()">Logout</button></div>
+    </header>
 
-<div class="panel">
-<h2>Product Management</h2>
-<input id="name" placeholder="Product name">
-<input id="price" placeholder="Price (₹)">
-<input id="quantity" type="number" min="0" step="1" placeholder="Product Quantity / Stock">
+    <section class="page active" id="page-dashboard">
+      <div class="stats">
+        <div class="stat"><small>Total Products</small><strong id="totalProducts">0</strong></div>
+        <div class="stat"><small>Total Online Orders</small><strong id="totalOrders">0</strong></div>
+        <div class="stat"><small>Pending Orders</small><strong id="pendingOrders">0</strong></div>
+        <div class="stat"><small>Out of Stock</small><strong id="outProducts">0</strong></div>
+      </div>
+      <div class="page-head"><div><h2>Business Modules</h2><p>Choose a section to get started.</p></div></div>
+      <div class="module-grid">
+        <button class="module-card" onclick="showPage('billing')"><div class="ico">🧾</div><b>Retail Billing</b><small>Create bills and print customer receipts</small></button>
+        <button class="module-card" onclick="showPage('orders')"><div class="ico">🛍️</div><b>Online Orders</b><small>Manage website customer orders</small></button>
+        <button class="module-card" onclick="showPage('products')"><div class="ico">📦</div><b>Products</b><small>Add, edit and manage products</small></button>
+        <button class="module-card" onclick="showPage('stock')"><div class="ico">📊</div><b>Stock Management</b><small>View available and low stock</small></button>
+        <button class="module-card" onclick="showPage('purchases')"><div class="ico">🧾</div><b>Purchase Entry</b><small>Supplier purchases and stock inward</small></button>
+        <button class="module-card" onclick="showPage('purchaseHistory')"><div class="ico">📚</div><b>Purchase History</b><small>Previous purchase records</small></button>
+        <button class="module-card" onclick="showPage('suppliers')"><div class="ico">🤝</div><b>Suppliers</b><small>Supplier details and ledger</small></button>
+        <button class="module-card" onclick="showPage('reports')"><div class="ico">📈</div><b>Sales Reports</b><small>Daily and monthly business reports</small></button>
+        <button class="module-card" onclick="showPage('customers')"><div class="ico">👥</div><b>Customers & Udhaar</b><small>Customer records and balances</small></button>
+        <button class="module-card" onclick="showPage('settings')"><div class="ico">⚙️</div><b>Website Settings</b><small>Store details and WhatsApp number</small></button>
+        <button class="module-card" onclick="showPage('printer')"><div class="ico">🖨️</div><b>Printer Settings</b><small>58mm, 80mm, custom and A4</small></button>
+      </div>
+    </section>
 
-<select id="category">
-<option value="">Select Category</option>
-<option>Home & Kitchen</option>
-<option>Cleaning & Household</option>
-<option>Plastic Items</option>
-<option>Kitchen Tools</option>
-<option>Home Decor</option>
-<option>Storage & Organizers</option>
-<option>Beauty & Personal Care</option>
-<option>Electronics & Accessories</option>
-<option>Trending Products</option>
-<option>Other Products</option>
-</select>
+    <section class="page" id="page-billing">
+      <div class="page-head"><div><h2>Retail Billing / POS</h2><p>Fast counter billing with mini-printer receipt support.</p></div><button class="light-btn" onclick="load()">Refresh Stock</button></div>
+      <div class="bill-layout">
+        <div class="panel">
+          <h3>Add Products</h3>
+          <label>Search product</label><input id="billSearch" placeholder="Type product name..." oninput="renderBillProducts()">
+          <label>Select product</label><select id="billProduct"><option value="">Select a product</option></select>
+          <div class="actions"><button onclick="addBillProduct()">Add Selected Product</button></div>
+          <div id="billProductList"></div>
+        </div>
+        <div class="cart-panel">
+          <h3>Current Bill</h3>
+          <label>Customer Name (Optional)</label><input id="billCustomer" placeholder="Walk-in Customer">
+          <label>Customer Mobile (Optional)</label><input id="billPhone" type="tel" placeholder="Mobile number">
+          <div id="billCart"></div>
+          <div class="bill-total">Total: ₹<span id="billTotal">0.00</span></div>
+          <div class="actions"><button class="green" id="createBillBtn" onclick="createRetailBill()">Save Bill & Print</button><button class="dark" onclick="clearBill()">Clear Bill</button></div>
+          <p id="billingMsg"></p>
+          <div class="notice">Receipt width follows your Printer Settings. You can switch printer size later without changing billing or stock features.</div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="section-title"><h3>Retail Bill History</h3><button class="blue" onclick="loadRetailBills()">Refresh Bills</button></div>
+        <p id="billHistoryMsg" class="muted"></p>
+        <div id="billHistory"></div>
+      </div>
+    </section>
 
-<label>Product Photo</label>
-<input id="photo" type="file" accept="image/*">
+    <section class="page" id="page-products">
+      <div class="page-head"><div><h2>Product Management</h2><p>Add and maintain your shop catalogue.</p></div><button class="light-btn" onclick="load()">Refresh Products</button></div>
+      <div class="panel">
+        <h3 id="productFormTitle">Add / Edit Product</h3>
+        <div class="form-grid">
+          <div><label>Product Name</label><input id="name" placeholder="Product name"></div>
+          <div><label>Selling Price (₹)</label><input id="price" placeholder="Price (₹)"></div>
+          <div><label>Available Quantity</label><input id="quantity" type="number" min="0" step="1" placeholder="Product stock"></div>
+          <div><label>Category</label><select id="category"><option value="">Select Category</option><option>Home & Kitchen</option><option>Cleaning & Household</option><option>Plastic Items</option><option>Kitchen Tools</option><option>Home Decor</option><option>Storage & Organizers</option><option>Beauty & Personal Care</option><option>Electronics & Accessories</option><option>Trending Products</option><option>Other Products</option></select></div>
+          <div class="full"><label>Product Photo</label><input id="photo" type="file" accept="image/*"></div>
+        </div>
+        <div class="actions"><button onclick="save()">Save Product</button><button class="dark" onclick="resetForm()">Clear Form</button></div><p id="msg"></p>
+      </div>
+      <div class="panel"><div class="section-title"><h3>Products</h3><span class="muted" id="productCount"></span></div><div id="list"></div></div>
+    </section>
 
-<div class="actions">
-<button onclick="save()">Save Product</button>
-<button class="dark" onclick="resetForm()">Clear Form</button>
-</div>
-<p id="msg"></p>
+    <section class="page" id="page-stock">
+      <div class="page-head"><div><h2>Stock Management</h2><p>Live stock from the shared products inventory.</p></div><button class="light-btn" onclick="load()">Refresh Stock</button></div>
+      <div class="stats"><div class="stat"><small>Total Products</small><strong id="stockProducts">0</strong></div><div class="stat"><small>Total Units</small><strong id="stockUnits">0</strong></div><div class="stat"><small>Out of Stock</small><strong id="stockOut">0</strong></div><div class="stat"><small>Low Stock (5 or less)</small><strong id="stockLow">0</strong></div></div>
+      <div class="panel"><div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>Quantity</th><th>Selling Price</th><th>Status</th></tr></thead><tbody id="stockTable"></tbody></table></div></div>
+    </section>
 
-<div class="section-title">
-<h2>Products</h2>
-<button class="blue" onclick="load()">Refresh Products</button>
-</div>
-<div id="list"></div>
-</div>
+    <section class="page" id="page-orders">
+      <div class="page-head"><div><h2>Customer Orders</h2><p>Manage orders received from your website.</p></div><button class="light-btn" onclick="loadOrders()">Refresh Orders</button></div>
+      <p id="orderMsg" class="muted"></p><div id="orders"></div>
+    </section>
 
-<!-- RETAIL BILLING -->
-<div class="panel" id="retailBilling">
-<div class="section-title">
-<h2>Retail Billing / POS</h2>
-<button class="blue" onclick="load()">Refresh Stock</button>
-</div>
+    <section class="page" id="page-settings">
+      <div class="page-head"><div><h2>Website Settings</h2><p>Manage public store information.</p></div></div>
+      <div class="panel"><div class="form-grid">
+        <div><label>Store Name</label><input id="settingName" placeholder="Store Name"></div>
+        <div><label>WhatsApp Number</label><input id="settingWhatsApp" placeholder="WhatsApp number with country code"></div>
+        <div class="full"><label>Shop Address</label><input id="settingAddress" placeholder="Shop Address"></div>
+        <div><label>Opening Hours</label><input id="settingHours" placeholder="Opening Hours"></div>
+        <div><label>Instagram Page Link</label><input id="settingInstagram" placeholder="Paste Instagram profile link (optional)"></div>
+        <div><label>Google Maps Link</label><input id="settingMap" placeholder="Google Maps link (optional)"></div>
+        <div class="full"><label>Homepage Banner Image URL</label><input id="settingBanner" placeholder="Image URL"></div>
+      </div><div class="actions"><button onclick="saveSettings()">Save Website Settings</button></div><p id="settingsMsg"></p></div>
+    </section>
 
-<label>Search Product</label>
-<input id="billSearch" placeholder="Type product name..." oninput="renderBillProducts()">
+    <section class="page" id="page-printer">
+      <div class="page-head"><div><h2>Printer Settings</h2><p>Change printer or paper size here in future—no billing rebuild needed.</p></div></div>
+      <div class="panel" id="printerSettings">
+        <h3>Receipt Printer Setup</h3>
+        <label>Printer / Paper Type</label><select id="printerType"><option value="thermal">Thermal Receipt Printer</option><option value="bluetooth">Bluetooth Thermal Printer</option><option value="normal">Normal Printer</option></select>
+        <label>Paper Width</label><select id="paperWidth" onchange="toggleCustomWidth()"><option value="58">58mm Mini Printer</option><option value="80">80mm Thermal Printer</option><option value="custom">Custom Width</option><option value="a4">A4 Printer</option></select>
+        <div id="customWidthWrap" class="hidden"><label>Custom Width (mm)</label><input id="customWidth" type="number" min="30" max="210" value="58"></div>
+        <p class="small">Note: Bluetooth printing depends on your device, browser and printer support. This setting controls the receipt layout and print width.</p>
+        <div class="actions"><button onclick="savePrinterSettings()">Save Printer Settings</button><button class="blue" onclick="testPrint()">Test Print</button><button class="dark" onclick="showPage('billing')">Back to Billing</button></div>
+        <p id="printerMsg"></p>
+      </div>
+    </section>
 
-<label>Select Product</label>
-<select id="billProduct">
-<option value="">Select a product</option>
-</select>
-
-<div class="actions">
-<button onclick="addBillProduct()">Add to Bill</button>
-</div>
-
-<div id="billProductList"></div>
-
-<hr>
-<h3>Current Bill</h3>
-
-<label>Customer Name (Optional)</label>
-<input id="billCustomer" placeholder="Walk-in Customer">
-
-<label>Customer Mobile (Optional)</label>
-<input id="billPhone" type="tel" placeholder="Mobile number">
-
-<div id="billCart"></div>
-<div class="bill-total">Total: ₹<span id="billTotal">0.00</span></div>
-
-<div class="actions">
-<button class="green" id="createBillBtn" onclick="createRetailBill()">Save Bill & Print</button>
-<button class="dark" onclick="clearBill()">Clear Bill</button>
-</div>
-<p id="billingMsg"></p>
-
-<hr>
-<div class="section-title">
-<h2>Retail Bill History</h2>
-<button class="blue" onclick="loadRetailBills()">Refresh Bills</button>
-</div>
-<p id="billHistoryMsg" class="muted"></p>
-<div id="billHistory"></div>
-</div>
-
-<div class="panel">
-<h2>Website Settings</h2>
-<label>Store Name</label>
-<input id="settingName" placeholder="Store Name">
-<label>WhatsApp Number</label>
-<input id="settingWhatsApp" placeholder="WhatsApp Number with country code">
-<label>Shop Address</label>
-<input id="settingAddress" placeholder="Shop Address">
-<label>Opening Hours</label>
-<input id="settingHours" placeholder="Opening Hours">
-<label>Homepage Banner Image URL</label>
-<input id="settingBanner" placeholder="Image URL">
-<button onclick="saveSettings()">Save Website Settings</button>
-<p id="settingsMsg"></p>
-</div>
-
-<div class="panel">
-<div class="section-title">
-<h2>Customer Orders</h2>
-<button class="blue" onclick="loadOrders()">Refresh Orders</button>
-</div>
-<p id="orderMsg" class="muted"></p>
-<div id="orders"></div>
-</div>
-
-</section>
+    <section class="page" id="page-purchases">
+      <div class="page-head"><div><h2>Purchase Entry</h2><p>Supplier purchase entry and automatic stock inward.</p></div></div>
+      <div class="notice">This module is planned next. It needs purchase tables and Worker API before it can safely save purchases or increase stock. Existing stock and billing are not changed here.</div>
+    </section>
+    <section class="page" id="page-purchaseHistory">
+      <div class="page-head"><div><h2>Purchase History</h2><p>Search past supplier invoices and purchase rates.</p></div></div>
+      <div class="notice">Coming next: purchase history, invoice attachment and product-wise purchase rate history.</div>
+    </section>
+    <section class="page" id="page-suppliers">
+      <div class="page-head"><div><h2>Suppliers</h2><p>Supplier contact details and outstanding ledger.</p></div></div>
+      <div class="notice">Coming next: supplier records, payments, outstanding balances and purchase returns.</div>
+    </section>
+    <section class="page" id="page-reports">
+      <div class="page-head"><div><h2>Sales Reports</h2><p>Daily and monthly business performance.</p></div></div>
+      <div class="notice">Coming next: sales summaries, profit reports, purchase costs and expenses. Retail bills and online orders remain available in their own sections.</div>
+    </section>
+    <section class="page" id="page-customers">
+      <div class="page-head"><div><h2>Customers & Udhaar</h2><p>Customer history and credit balances.</p></div></div>
+      <div class="notice">Coming next: customer profiles, udhaar entries, received payments and customer ledger.</div>
+    </section>
+  </main>
 </div>
 
 <div id="printArea" style="display:none"></div>
-
 <script>
 let editing=null,products=[],orders=[],retailBills=[],billCart=[];
 const $=id=>document.getElementById(id);
-
-function esc(s){
-return String(s??'').replace(/[&<>"']/g,c=>({
-'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
-}[c]));
-}
-
-function money(n){
-return Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-}
-
-function updateDashboard(){
-$('totalProducts').textContent=products.length;
-$('totalOrders').textContent=orders.length;
-$('pendingOrders').textContent=orders.filter(o=>o.status==='Pending').length;
-$('outProducts').textContent=products.filter(p=>Number(p.quantity)<=0).length;
-}
-
-async function loadSettings(){
-try{
-let r=await fetch('/api/settings');
-let d=await r.json();
-let s=d.settings||{};
-$('settingName').value=s.store_name||'';
-$('settingWhatsApp').value=s.whatsapp||'';
-$('settingAddress').value=s.address||'';
-$('settingHours').value=s.opening_hours||'';
-$('settingBanner').value=s.banner_image||'';
-}catch(e){
-$('settingsMsg').textContent='Could not load settings.';
-}
-}
-
-async function saveSettings(){
-let data={
-store_name:$('settingName').value,
-whatsapp:$('settingWhatsApp').value,
-address:$('settingAddress').value,
-opening_hours:$('settingHours').value,
-banner_image:$('settingBanner').value
+const pageInfo={
+ dashboard:['Dashboard','Your shop at a glance'],billing:['Retail Billing','Fast counter billing and receipt printing'],orders:['Online Orders','Manage website customer orders'],products:['Products','Manage your shop catalogue'],stock:['Stock Management','Live shared inventory'],purchases:['Purchase Entry','Record supplier purchases'],purchaseHistory:['Purchase History','Previous purchases and rates'],suppliers:['Suppliers','Supplier contacts and ledger'],reports:['Sales Reports','Track sales and business performance'],customers:['Customers & Udhaar','Customer accounts and credit'],settings:['Website Settings','Manage your public store details'],printer:['Printer Settings','Configure receipt paper and printer layout']
 };
-try{
-let r=await fetch('/api/settings',{
-method:'PUT',
-headers:{'content-type':'application/json'},
-body:JSON.stringify(data)
-});
-let d=await r.json();
-$('settingsMsg').textContent=d.error||'Settings saved successfully!';
-}catch(e){
-$('settingsMsg').textContent='Could not save settings.';
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function money(n){return Number(String(n??0).replace(/[₹,\s]/g,'' )||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
+function showPage(name){
+ document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+ const target=$('page-'+name);if(target)target.classList.add('active');
+ document.querySelectorAll('.nav-btn[data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===name));
+ $('pageTitle').textContent=pageInfo[name]?.[0]||'Dashboard';$('pageSubtitle').textContent=pageInfo[name]?.[1]||'';
+ if(name==='stock')renderStock();
+ if(name==='billing')renderBillCart();
+ window.scrollTo({top:0,behavior:'smooth'});
 }
+function updateDashboard(){
+ $('totalProducts').textContent=products.length;$('totalOrders').textContent=orders.length;
+ $('pendingOrders').textContent=orders.filter(o=>o.status==='Pending').length;
+ $('outProducts').textContent=products.filter(p=>Number(p.quantity)<=0).length;
+ $('productCount').textContent=products.length+' product(s)';
+ $('stockProducts').textContent=products.length;
+ $('stockUnits').textContent=products.reduce((s,p)=>s+Math.max(0,Number(p.quantity)||0),0);
+ $('stockOut').textContent=products.filter(p=>Number(p.quantity)<=0).length;
+ $('stockLow').textContent=products.filter(p=>Number(p.quantity)>0&&Number(p.quantity)<=5).length;
+ renderStock();
 }
-
-async function login(){
-try{
-let r=await fetch('/api/login',{
-method:'POST',
-headers:{'content-type':'application/json'},
-body:JSON.stringify({password:$('password').value})
-});
-let d=await r.json();
-$('loginmsg').textContent=d.error||'';
-if(r.ok)showApp();
-}catch(e){
-$('loginmsg').textContent='Login failed. Try again.';
+function renderStock(){
+ if(!$('stockTable'))return;
+ $('stockTable').innerHTML=products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.category||'-')}</td><td>${Number(p.quantity)||0}</td><td>₹${esc(p.price||'')}</td><td>${Number(p.quantity)<=0?'<span class="out">Out of stock</span>':Number(p.quantity)<=5?'<span style="color:#b36b00">Low stock</span>':'<span class="stock">In stock</span>'}</td></tr>`).join('')||'<tr><td colspan="5">No products found.</td></tr>';
 }
-}
-
-function showApp(){
-$('login').classList.add('hidden');
-$('app').classList.remove('hidden');
-load();
-loadOrders();
-loadSettings();
-loadRetailBills();
-}
-
-async function logout(){
-await fetch('/api/logout',{method:'POST'});
-location.reload();
-}
-
+async function loadSettings(){try{let r=await fetch('/api/settings');let d=await r.json();let s=d.settings||{};let social=JSON.parse(localStorage.getItem('asd_social_links')||'{}');$('settingName').value=s.store_name||'Apni Sasti Dukan';$('settingWhatsApp').value=s.whatsapp||'';$('settingAddress').value=s.address||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner';$('settingHours').value=s.opening_hours||'9 AM to 9 PM';$('settingBanner').value=s.banner_image||'';$('settingInstagram').value=social.instagram||'';$('settingMap').value=social.map||'https://www.google.com/maps/search/?api=1&query=Fad+Bazar+Chauraha%2C+Behind+Tapariya+Chakki%2C+Bikaner';}catch(e){$('settingsMsg').textContent='Could not load settings.';}}
+async function saveSettings(){let data={store_name:$('settingName').value,whatsapp:$('settingWhatsApp').value,address:$('settingAddress').value,opening_hours:$('settingHours').value,banner_image:$('settingBanner').value};try{let r=await fetch('/api/settings',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(data)});let d=await r.json();if(!r.ok)throw Error(d.error||'Could not save settings');localStorage.setItem('asd_social_links',JSON.stringify({instagram:$('settingInstagram').value.trim(),map:$('settingMap').value.trim()}));$('settingsMsg').textContent='Settings saved successfully!';}catch(e){$('settingsMsg').textContent=e.message||'Could not save settings.';}}
+async function login(){try{let r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({password:$('password').value})});let d=await r.json();$('loginmsg').textContent=d.error||'';if(r.ok)showApp();}catch(e){$('loginmsg').textContent='Login failed. Try again.';}}
+function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();showPage('dashboard');}
+async function logout(){await fetch('/api/logout',{method:'POST'});location.reload();}
 async function load(){
-try{
-let r=await fetch('/api/products');
-let d=await r.json();
-if(!r.ok)throw Error(d.error||'Could not load products');
-products=d.products||[];
-
-$('list').innerHTML=products.map(p=>`
-<div class="item">
-<img src="${esc(p.image)}" alt="">
-<div class="item-info">
-<b>${esc(p.name)}</b><br>
-₹${esc(p.price||'')}<br>
-Category: ${esc(p.category||'Not selected')}<br>
-Stock: <span class="${Number(p.quantity)>0?'stock':'out'}">
-${Number(p.quantity)||0} units ${Number(p.quantity)>0?'':'(Out of Stock)'}
-</span>
-</div>
-<button onclick="edit('${esc(p.id)}')">Edit</button>
-<button class="red" onclick="del('${esc(p.id)}')">Delete</button>
-</div>
-`).join('')||'No products added yet.';
-
-renderBillProducts();
-updateDashboard();
-}catch(e){
-$('msg').textContent=e.message;
+ try{let r=await fetch('/api/products');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load products');products=d.products||[];
+ $('list').innerHTML=products.map(p=>`<div class="item"><img src="${esc(p.image)}" alt=""><div class="item-info"><b>${esc(p.name)}</b><br>₹${esc(p.price||'')}<br>Category: ${esc(p.category||'Not selected')}<br>Stock: <span class="${Number(p.quantity)>0?'stock':'out'}">${Number(p.quantity)||0} units ${Number(p.quantity)>0?'':'(Out of Stock)'}</span></div><button onclick="edit('${esc(p.id)}')">Edit</button><button class="red" onclick="del('${esc(p.id)}')">Delete</button></div>`).join('')||'No products added yet.';
+ renderBillProducts();updateDashboard();
+ }catch(e){$('msg').textContent=e.message;}
 }
-}
-
-function edit(id){
-let p=products.find(x=>x.id===id);
-if(!p)return;
-editing=id;
-$('name').value=p.name;
-$('price').value=p.price||'';
-$('quantity').value=p.quantity??0;
-$('category').value=p.category||'';
-$('photo').value='';
-$('msg').textContent='Update the details and click Save Product.';
-window.scrollTo({top:0,behavior:'smooth'});
-}
-
-function resetForm(){
-editing=null;
-$('name').value='';
-$('price').value='';
-$('quantity').value='';
-$('category').value='';
-$('photo').value='';
-$('msg').textContent='';
-}
-
+function edit(id){let p=products.find(x=>x.id===id);if(!p)return;editing=id;$('name').value=p.name;$('price').value=p.price||'';$('quantity').value=p.quantity??0;$('category').value=p.category||'';$('photo').value='';$('msg').textContent='Update details and click Save Product.';showPage('products');$('productFormTitle').textContent='Edit Product';}
+function resetForm(){editing=null;$('name').value='';$('price').value='';$('quantity').value='';$('category').value='';$('photo').value='';$('msg').textContent='';$('productFormTitle').textContent='Add / Edit Product';}
 async function save(){
-let n=$('name').value.trim();
-let pr=$('price').value.trim();
-let cat=$('category').value;
-let qty=Number($('quantity').value);
-let f=$('photo').files[0];
-
-if(!n){$('msg').textContent='Enter product name';return}
-if(!cat){$('msg').textContent='Select category';return}
-if($('quantity').value===''||!Number.isInteger(qty)||qty<0){
-$('msg').textContent='Enter a valid product quantity';return;
+ let n=$('name').value.trim(),pr=$('price').value.trim(),cat=$('category').value,qty=Number($('quantity').value),f=$('photo').files[0];
+ if(!n){$('msg').textContent='Enter product name';return;}if(!cat){$('msg').textContent='Select category';return;}if($('quantity').value===''||!Number.isInteger(qty)||qty<0){$('msg').textContent='Enter a valid product quantity';return;}
+ let image='';if(f){if(f.size>3*1024*1024){$('msg').textContent='Image must be smaller than 3 MB';return;}image=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(f);});}
+ let old=products.find(x=>x.id===editing);if(!image&&old)image=old.image;if(!image){$('msg').textContent='Select product photo';return;}
+ try{let r=await fetch('/api/products',{method:editing?'PUT':'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:editing,name:n,price:pr,category:cat,image,quantity:qty})});let d=await r.json();$('msg').textContent=d.error||'Saved successfully';if(r.ok){resetForm();await load();}}catch(e){$('msg').textContent='Could not save product.';}
 }
-
-let image='';
-if(f){
-if(f.size>3*1024*1024){
-$('msg').textContent='Image must be smaller than 3 MB';return;
-}
-image=await new Promise((res,rej)=>{
-let rd=new FileReader();
-rd.onload=()=>res(rd.result);
-rd.onerror=rej;
-rd.readAsDataURL(f);
-});
-}
-
-let old=products.find(x=>x.id===editing);
-if(!image&&old)image=old.image;
-if(!image){$('msg').textContent='Select product photo';return}
-
-try{
-let r=await fetch('/api/products',{
-method:editing?'PUT':'POST',
-headers:{'content-type':'application/json'},
-body:JSON.stringify({id:editing,name:n,price:pr,category:cat,image,quantity:qty})
-});
-let d=await r.json();
-$('msg').textContent=d.error||'Saved successfully';
-if(r.ok){
-resetForm();
-await load();
-}
-}catch(e){
-$('msg').textContent='Could not save product.';
-}
-}
-
-async function del(id){
-if(!confirm('Delete this product?'))return;
-let r=await fetch('/api/products?id='+encodeURIComponent(id),{method:'DELETE'});
-let d=await r.json();
-$('msg').textContent=d.error||'Deleted';
-await load();
-}
-
-/* RETAIL BILLING */
-
-function renderBillProducts(){
-const search=$('billSearch').value.trim().toLowerCase();
-const available=products.filter(p=>
-Number(p.quantity)>0 &&
-String(p.name).toLowerCase().includes(search)
-);
-
-$('billProduct').innerHTML=
-'<option value="">Select a product</option>'+
-available.map(p=>
-`<option value="${esc(p.id)}">${esc(p.name)} — ₹${esc(p.price)} — Stock: ${Number(p.quantity)}</option>`
-).join('');
-
-$('billProductList').innerHTML=available.length
-?available.slice(0,8).map(p=>`
-<div class="bill-row">
-<div class="bill-info">
-<b>${esc(p.name)}</b><br>
-₹${esc(p.price)} | Stock: ${Number(p.quantity)}
-</div>
-<button onclick="quickAdd('${esc(p.id)}')">Add</button>
-</div>`).join('')
-:'<p class="muted">No matching products in stock.</p>';
-}
-
-function quickAdd(id){
-addProductToCart(id);
-}
-
-function addBillProduct(){
-const id=$('billProduct').value;
-if(!id){$('billingMsg').textContent='Please select a product.';return}
-addProductToCart(id);
-}
-
-function addProductToCart(id){
-const p=products.find(x=>x.id===id);
-if(!p)return;
-
-const existing=billCart.find(x=>x.id===id);
-if(existing){
-if(existing.quantity>=Number(p.quantity)){
-$('billingMsg').textContent='Available stock limit reached.';
-return;
-}
-existing.quantity++;
-}else{
-if(Number(p.quantity)<=0){
-$('billingMsg').textContent='This product is out of stock.';
-return;
-}
-billCart.push({id:p.id,name:p.name,price:p.price,quantity:1});
-}
-$('billingMsg').textContent='';
-renderBillCart();
-}
-
-function changeBillQty(id,change){
-const item=billCart.find(x=>x.id===id);
-const p=products.find(x=>x.id===id);
-if(!item||!p)return;
-
-const next=item.quantity+change;
-if(next<=0){
-billCart=billCart.filter(x=>x.id!==id);
-}else if(next>Number(p.quantity)){
-$('billingMsg').textContent='Available stock limit reached.';
-return;
-}else{
-item.quantity=next;
-}
-$('billingMsg').textContent='';
-renderBillCart();
-}
-
-function removeBillItem(id){
-billCart=billCart.filter(x=>x.id!==id);
-renderBillCart();
-}
-
-function renderBillCart(){
-let total=0;
-$('billCart').innerHTML=billCart.map(item=>{
-const amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;
-total+=amount;
-return `
-<div class="bill-row">
-<div class="bill-info">
-<b>${esc(item.name)}</b><br>
-₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}
-</div>
-<button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button>
-<b>${item.quantity}</b>
-<button onclick="changeBillQty('${esc(item.id)}',1)">+</button>
-<button class="red" onclick="removeBillItem('${esc(item.id)}')">Remove</button>
-</div>`;
-}).join('')||'<p class="muted">No products added to bill yet.</p>';
-
-$('billTotal').textContent=money(total);
-$('createBillBtn').disabled=billCart.length===0;
-}
-
-function clearBill(){
-if(billCart.length&&!confirm('Clear the current bill?'))return;
-billCart=[];
-$('billCustomer').value='';
-$('billPhone').value='';
-$('billingMsg').textContent='';
-renderBillCart();
-}
-
+async function del(id){if(!confirm('Delete this product?'))return;let r=await fetch('/api/products?id='+encodeURIComponent(id),{method:'DELETE'});let d=await r.json();$('msg').textContent=d.error||'Deleted';await load();}
+function renderBillProducts(){if(!$('billSearch'))return;const search=$('billSearch').value.trim().toLowerCase();const available=products.filter(p=>Number(p.quantity)>0&&String(p.name).toLowerCase().includes(search));$('billProduct').innerHTML='<option value="">Select a product</option>'+available.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} — ₹${esc(p.price)} — Stock: ${Number(p.quantity)}</option>`).join('');$('billProductList').innerHTML=available.length?available.slice(0,10).map(p=>`<div class="bill-row"><div class="bill-info"><b>${esc(p.name)}</b><br>₹${esc(p.price)} | Stock: ${Number(p.quantity)}</div><button onclick="quickAdd('${esc(p.id)}')">Add</button></div>`).join(''):'<p class="muted">No matching products in stock.</p>';}
+function quickAdd(id){addProductToCart(id);}function addBillProduct(){let id=$('billProduct').value;if(!id){$('billingMsg').textContent='Please select a product.';return;}addProductToCart(id);}
+function addProductToCart(id){let p=products.find(x=>x.id===id);if(!p)return;let existing=billCart.find(x=>x.id===id);if(existing){if(existing.quantity>=Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}existing.quantity++;}else{if(Number(p.quantity)<=0){$('billingMsg').textContent='This product is out of stock.';return;}billCart.push({id:p.id,name:p.name,price:p.price,quantity:1});}$('billingMsg').textContent='';renderBillCart();}
+function changeBillQty(id,change){let item=billCart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!item||!p)return;let next=item.quantity+change;if(next<=0)billCart=billCart.filter(x=>x.id!==id);else if(next>Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}else item.quantity=next;$('billingMsg').textContent='';renderBillCart();}
+function removeBillItem(id){billCart=billCart.filter(x=>x.id!==id);renderBillCart();}
+function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;}
+function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billingMsg').textContent='';renderBillCart();}
 async function createRetailBill(){
-  if(!billCart.length){
-    $('billingMsg').textContent='Please add products first.';
-    return;
-  }
-
-  const btn=$('createBillBtn');
-  btn.disabled=true;
-  btn.textContent='Saving...';
-
-  try{
-    const payload={
-      customer_name:$('billCustomer').value.trim()||'Walk-in Customer',
-      customer_phone:$('billPhone').value.trim(),
-      items:billCart.map(i=>({id:i.id,quantity:i.quantity}))
-    };
-
-    const r=await fetch('/api/retail-bills',{
-      method:'POST',
-      headers:{'content-type':'application/json'},
-      body:JSON.stringify(payload)
-    });
-
-    const d=await r.json();
-
-    if(!r.ok)throw Error(d.error||'Could not create bill.');
-
-    $('billingMsg').textContent='Bill saved successfully.';
-    printRetailBill(d);
-
-    billCart=[];
-    $('billCustomer').value='';
-    $('billPhone').value='';
-    renderBillCart();
-
-    await load();
-    await loadRetailBills();
-
-  }catch(e){
-    $('billingMsg').textContent=e.message;
-
-  }finally{
-    btn.disabled=billCart.length===0;
-    btn.textContent='Save Bill & Print';
-  }
+ if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
+ const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
+ try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';renderBillCart();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
 }
-
+function getPrinterConfig(){try{return JSON.parse(localStorage.getItem('asd_printer_settings')||'{"type":"thermal","width":"58","customWidth":58}');}catch(e){return {type:'thermal',width:'58',customWidth:58};}}
+function loadPrinterSettings(){let c=getPrinterConfig();$('printerType').value=c.type||'thermal';$('paperWidth').value=c.width||'58';$('customWidth').value=c.customWidth||58;toggleCustomWidth();}
+function toggleCustomWidth(){$('customWidthWrap').classList.toggle('hidden',$('paperWidth').value!=='custom');}
+function savePrinterSettings(){let c={type:$('printerType').value,width:$('paperWidth').value,customWidth:Math.min(210,Math.max(30,Number($('customWidth').value)||58))};localStorage.setItem('asd_printer_settings',JSON.stringify(c));$('printerMsg').textContent='Printer settings saved on this device.';}
+function getReceiptWidth(){let c=getPrinterConfig();if(c.width==='a4')return '190mm';if(c.width==='custom')return (Math.min(210,Math.max(30,Number(c.customWidth)||58)))+'mm';return c.width+'mm';}
+function retailSocialLinks(){let x={};try{x=JSON.parse(localStorage.getItem('asd_social_links')||'{}')}catch(e){}return {instagram:x.instagram||'',map:x.map||'https://www.google.com/maps/search/?api=1&query=Fad+Bazar+Chauraha%2C+Behind+Tapariya+Chakki%2C+Bikaner'};}
+function retailBillMessage(b){let links=retailSocialLinks();let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
+function sendRetailBillWhatsApp(b){if(!b)return;let phone=String(b.customer_phone||'').replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer ka valid mobile number bill mein nahi hai.');return;}let url='https://wa.me/'+phone+'?text='+encodeURIComponent(retailBillMessage(b));window.open(url,'_blank','noopener');}
+function sendRetailBillWhatsAppById(id){let b=retailBills.find(x=>String(x.id)===String(id));if(!b&&window.lastSavedRetailBill&&String(window.lastSavedRetailBill.id)===String(id))b=window.lastSavedRetailBill;sendRetailBillWhatsApp(b);}
 function printRetailBill(b){
-const items=(b.items||[]).map(i=>`
-<tr>
-<td>${esc(i.name)}</td>
-<td>${Number(i.quantity)}</td>
-<td>₹${money(i.price)}</td>
-<td>₹${money(Number(i.price)*Number(i.quantity))}</td>
-</tr>`).join('');
-
-$('printArea').innerHTML=`
-<div style="font-family:Arial;color:#222;max-width:750px;margin:auto">
-<h1 style="text-align:center">Apni Sasti Dukan</h1>
-<p style="text-align:center">Retail Sale Bill</p>
-<hr>
-<p><b>Bill No:</b> ${esc(b.bill_number)}</p>
-<p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p>
-<p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p>
-<p><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}</p>
-<table class="bill-table">
-<tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>
-${items}
-</table>
-<h2 style="text-align:right">Total: ₹${money(b.subtotal)}</h2>
-<hr>
-<p style="text-align:center">Thank you for shopping with us!</p>
-</div>`;
-
-$('printArea').style.display='block';
-window.print();
-$('printArea').style.display='none';
+ const cfg=getPrinterConfig(),width=getReceiptWidth(),items=(b.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${Number(i.quantity)}</td><td style="text-align:right">${money(i.price)}</td><td style="text-align:right">${money(Number(i.price)*Number(i.quantity))}</td></tr>`).join('');
+ const isA4=cfg.width==='a4';
+ $('printArea').className=isA4?'a4':'receipt';$('printArea').style.setProperty('--receipt-width',width);
+ $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
+ $('printArea').style.display='block';window.print();$('printArea').style.display='none';
 }
-
-async function loadRetailBills(){
-$('billHistoryMsg').textContent='Loading bills...';
-try{
-const r=await fetch('/api/retail-bills');
-const d=await r.json();
-if(!r.ok)throw Error(d.error||'Could not load bill history');
-retailBills=d.bills||[];
-renderRetailBills();
-$('billHistoryMsg').textContent=retailBills.length
-?retailBills.length+' bill(s) found. Showing latest 200.'
-:'No retail bills yet.';
-}catch(e){
-$('billHistoryMsg').textContent=e.message;
-}
-}
-
-function renderRetailBills(){
-$('billHistory').innerHTML=retailBills.map(b=>`
-<div class="order">
-<h3>${esc(b.bill_number)}</h3>
-<div class="details">
-<b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br>
-<b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br>
-<b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br>
-<b>Total:</b> ₹${money(b.subtotal)}
-</div>
-<div class="actions">
-<button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>
-</div>
-</div>
-`).join('')||'<p class="muted">No retail bills found.</p>';
-}
-
-function reprintRetailBill(id){
-const b=retailBills.find(x=>x.id===id);
-if(!b)return;
-printRetailBill(b);
-}
-
-/* CUSTOMER ORDERS */
-
-async function loadOrders(){
-$('orderMsg').textContent='Loading orders...';
-try{
-let r=await fetch('/api/orders');
-let d=await r.json();
-if(!r.ok)throw Error(d.error||'Could not load orders');
-orders=d.orders||[];
-$('orderMsg').textContent=orders.length
-?orders.length+' order(s) found.'
-:'No customer orders yet.';
-renderOrders();
-updateDashboard();
-}catch(e){
-$('orderMsg').textContent=e.message;
-}
-}
-
+function testPrint(){let demo={bill_number:'TEST-001',created_at:Date.now(),customer_name:'Walk-in Customer',customer_phone:'',items:[{name:'Sample Product',quantity:2,price:50}],subtotal:100};$('printerMsg').textContent='Opening test receipt preview…';printRetailBill(demo);}
+async function loadRetailBills(){$('billHistoryMsg')&&($('billHistoryMsg').textContent='Loading bills...');try{let r=await fetch('/api/retail-bills');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load bill history');retailBills=d.bills||[];renderRetailBills();$('billHistoryMsg').textContent=retailBills.length?retailBills.length+' bill(s) found. Showing latest 200.':'No retail bills yet.';}catch(e){if($('billHistoryMsg'))$('billHistoryMsg').textContent=e.message;}}
+function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>`<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}</div><div class="actions"><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}</div></div>`).join('')||'<p class="muted">No retail bills found.</p>';}
+function reprintRetailBill(id){let b=retailBills.find(x=>x.id===id);if(b)printRetailBill(b);}
+async function loadOrders(){$('orderMsg').textContent='Loading orders...';try{let r=await fetch('/api/orders');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load orders');orders=d.orders||[];$('orderMsg').textContent=orders.length?orders.length+' order(s) found.':'No customer orders yet.';renderOrders();updateDashboard();}catch(e){$('orderMsg').textContent=e.message;}}
 function renderOrders(){
-$('orders').innerHTML=orders.map(o=>{
-let location=o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner';
-let items=(o.items||[]).map(i=>`
-<div>${esc(i.name)} × ${Number(i.quantity)} — ₹${Number(i.price)*Number(i.quantity)}</div>
-`).join('');
-let statuses=['Pending','Confirmed','Processing','Shipped','Delivered','Cancelled'];
-
-return `<div class="order">
-<h3>Order #${esc(o.id)}</h3>
-<div class="details">
-<b>Customer:</b> ${esc(o.customer_name)}<br>
-<b>Phone:</b> ${esc(o.phone)}<br>
-<b>Email:</b> ${esc(o.email||'Not provided')}<br>
-<b>Address:</b> ${esc(o.address)}<br>
-<b>Area:</b> ${esc(o.area||'Not provided')}<br>
-<b>City:</b> ${esc(o.city)}, ${esc(o.state)}<br>
-<b>PIN Code:</b> ${esc(o.pincode)}<br>
-<b>Landmark:</b> ${esc(o.landmark||'Not provided')}<br>
-<b>Delivery:</b> ${location}<br>
-<b>Order Date:</b> ${new Date(o.created_at).toLocaleString()}<br>
-<b>Status:</b>
-<select style="max-width:220px" onchange="updateOrderStatus('${esc(o.id)}',this.value)" ${o.status==='Cancelled'?'disabled':''}>
-${statuses.map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join('')}
-</select>
-</div>
-<h4>Products</h4>
-${items}
-<p><b>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</b></p>
-<p class="muted">Courier charges are payable separately by the customer.</p>
-<div class="actions">
-<button onclick="makePDF('${esc(o.id)}')">Save Order PDF</button>
-<button class="green" onclick="sendWhatsApp('${esc(o.id)}')">WhatsApp Customer</button>
-</div>
-</div>`;
-}).join('');
+ $('orders').innerHTML=orders.map(o=>{let location=o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner';let items=(o.items||[]).map(i=>`<div>${esc(i.name)} × ${Number(i.quantity)} — ₹${Number(i.price)*Number(i.quantity)}</div>`).join('');let statuses=['Pending','Confirmed','Processing','Shipped','Delivered','Cancelled'];
+ return `<div class="order"><h3>Order #${esc(o.id)}</h3><div class="details"><b>Customer:</b> ${esc(o.customer_name)}<br><b>Phone:</b> ${esc(o.phone)}<br><b>Email:</b> ${esc(o.email||'Not provided')}<br><b>Address:</b> ${esc(o.address)}<br><b>Area:</b> ${esc(o.area||'Not provided')}<br><b>City:</b> ${esc(o.city)}, ${esc(o.state)}<br><b>PIN Code:</b> ${esc(o.pincode)}<br><b>Landmark:</b> ${esc(o.landmark||'Not provided')}<br><b>Delivery:</b> ${location}<br><b>Order Date:</b> ${new Date(o.created_at).toLocaleString()}<br><b>Status:</b> <select style="max-width:220px" onchange="updateOrderStatus('${esc(o.id)}',this.value)" ${o.status==='Cancelled'?'disabled':''}>${statuses.map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></div><h4>Products</h4>${items}<p><b>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</b></p><p class="muted">Courier charges are payable separately by the customer.</p><div class="actions"><button onclick="makePDF('${esc(o.id)}')">Save Order PDF</button><button class="green" onclick="sendWhatsApp('${esc(o.id)}')">WhatsApp Customer</button></div></div>`;
+ }).join('');
 }
-
-async function updateOrderStatus(id,status){
-if(status==='Cancelled'&&!confirm('Cancel this order and restore stock?')){
-await loadOrders();
-return;
-}
-try{
-let r=await fetch('/api/orders',{
-method:'PUT',
-headers:{'content-type':'application/json'},
-body:JSON.stringify({id,status})
-});
-let d=await r.json();
-if(!r.ok){
-alert(d.error||'Could not update order');
-}else{
-alert(d.message||'Order status updated');
-}
-await loadOrders();
-await load();
-}catch(e){
-alert('Could not update order status.');
-await loadOrders();
-}
-}
-
-function makePDF(id){
-const o=orders.find(x=>x.id===id);
-if(!o)return;
-const items=(o.items||[]).map(i=>`
-<tr>
-<td>${esc(i.name)}</td>
-<td>${Number(i.quantity)}</td>
-<td>₹${Number(i.price).toLocaleString('en-IN')}</td>
-<td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td>
-</tr>`).join('');
-
-$('printArea').innerHTML=`
-<div style="font-family:Arial;color:#222">
-<h1>Apni Sasti Dukan</h1>
-<h2>Customer Order</h2>
-<p><b>Order ID:</b> ${esc(o.id)}</p>
-<p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p>
-<hr>
-<h3>Customer Details</h3>
-<p><b>Name:</b> ${esc(o.customer_name)}</p>
-<p><b>Phone:</b> ${esc(o.phone)}</p>
-<p><b>Email:</b> ${esc(o.email||'Not provided')}</p>
-<h3>Delivery Address</h3>
-<p>${esc(o.address)}, ${esc(o.area||'')}</p>
-<p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p>
-<p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p>
-<p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p>
-<p><b>Status:</b> ${esc(o.status)}</p>
-<h3>Order Items</h3>
-<table border="1" cellspacing="0" cellpadding="9" width="100%">
-<tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>
-${items}
-</table>
-<h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2>
-<p>Courier charges will be paid separately by the customer.</p>
-<p>Payment will be coordinated through WhatsApp.</p>
-</div>`;
-$('printArea').style.display='block';
-window.print();
-$('printArea').style.display='none';
-}
-
-function sendWhatsApp(id){
-const o=orders.find(x=>x.id===id);
-if(!o)return;
-const phone=String(o.phone).replace(/\D/g,'');
-if(!phone){alert('Customer phone number is missing.');return}
-const message=
-`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;
-window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');
-}
-
-renderBillCart();
-
-fetch('/api/me').then(r=>{
-if(r.ok)showApp();
-});
+async function updateOrderStatus(id,status){if(status==='Cancelled'&&!confirm('Cancel this order and restore stock?')){await loadOrders();return;}try{let r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});let d=await r.json();if(!r.ok)alert(d.error||'Could not update order');else alert(d.message||'Order status updated');await loadOrders();await load();}catch(e){alert('Could not update order status.');await loadOrders();}}
+function makePDF(id){let o=orders.find(x=>x.id===id);if(!o)return;let items=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.quantity)}</td><td>₹${Number(i.price).toLocaleString('en-IN')}</td><td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td></tr>`).join('');$('printArea').className='a4';$('printArea').innerHTML=`<div style="font-family:Arial;color:#222"><h1>Apni Sasti Dukan</h1><h2>Customer Order</h2><p><b>Order ID:</b> ${esc(o.id)}</p><p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p><hr><h3>Customer Details</h3><p><b>Name:</b> ${esc(o.customer_name)}</p><p><b>Phone:</b> ${esc(o.phone)}</p><p><b>Email:</b> ${esc(o.email||'Not provided')}</p><h3>Delivery Address</h3><p>${esc(o.address)}, ${esc(o.area||'')}</p><p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p><p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p><p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p><p><b>Status:</b> ${esc(o.status)}</p><h3>Order Items</h3><table><tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${items}</table><h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2><p>Courier charges will be paid separately by the customer.</p><p>Payment will be coordinated through WhatsApp.</p></div>`;$('printArea').style.display='block';window.print();$('printArea').style.display='none';}
+function sendWhatsApp(id){let o=orders.find(x=>x.id===id);if(!o)return;let phone=String(o.phone).replace(/\D/g,'');if(!phone){alert('Customer phone number is missing.');return;}let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');}
+function renderBillHistoryShortcut(){/* history is loaded and available below POS in the next update */}
+fetch('/api/me').then(r=>{if(r.ok)showApp();}).catch(()=>{});
 </script>
 </body>
 </html>
