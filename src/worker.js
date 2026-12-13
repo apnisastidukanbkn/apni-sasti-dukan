@@ -178,9 +178,16 @@ export default {
       }));
     }
 
-    if (path === "/api/auth" && request.method === "GET") {
-      return json({ authenticated: await adminRequired(request, env) }, 200, noCache());
-    }
+    if (
+  (path === "/api/auth" || path === "/api/me") &&
+  request.method === "GET"
+) {
+  const authenticated = await adminRequired(request, env);
+
+  return authenticated
+    ? json({ ok: true, authenticated: true }, 200, noCache())
+    : json({ error: "Login required" }, 401, noCache());
+}
 
     if (path === "/api/health" && request.method === "GET") {
       return json({ ok: true, time: now() });
