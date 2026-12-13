@@ -144,11 +144,8 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
           <h3>Current Bill</h3>
           <label>Customer Name (Optional)</label><input id="billCustomer" placeholder="Walk-in Customer">
           <label>Customer Mobile (Optional)</label><input id="billPhone" type="tel" placeholder="Mobile number">
-          <label>Payment Method</label><select id="billPaymentMode" onchange="updateBillPaymentFields()"><option value="Cash">Cash</option><option value="UPI/Online">UPI / Online</option><option value="Credit">Credit (Udhaar)</option><option value="Partial">Partial Payment</option></select>
-          <label>Amount Received (₹)</label><input id="billPaid" type="number" min="0" step="0.01" value="0" oninput="updateBillPaymentSummary()" placeholder="Amount received">
           <div id="billCart"></div>
           <div class="bill-total">Total: ₹<span id="billTotal">0.00</span></div>
-          <div class="small" id="billPaymentSummary">Received: ₹0.00 | Balance: ₹0.00</div>
           <div class="actions"><button class="green" id="createBillBtn" onclick="createRetailBill()">Save Bill & Print</button><button class="dark" onclick="clearBill()">Clear Bill</button></div>
           <p id="billingMsg"></p>
           <div class="notice">Receipt width follows your Printer Settings. You can switch printer size later without changing billing or stock features.</div>
@@ -219,14 +216,14 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
       <div class="panel">
         <h3>Purchase Invoice Details</h3>
         <div class="form-grid">
-          <div style="grid-column:1/-1"><label>Supplier (Optional)</label><div class="actions" style="margin-top:0;align-items:center"><select id="purchaseSupplier" style="flex:1;min-width:220px"><option value="">Select supplier (optional)</option></select><button type="button" class="blue" onclick="openPurchaseSupplier()">+ Add Supplier</button></div><p class="small" style="margin:5px 0 0">New supplier? Add name, mobile number and address here without leaving Purchase Entry.</p></div>
+          <div><label>Supplier</label><select id="purchaseSupplier"><option value="">Select supplier (optional)</option></select></div>
           <div><label>Invoice Number</label><input id="purchaseInvoice" placeholder="Supplier invoice number"></div>
           <div><label>Purchase Date</label><input id="purchaseDate" type="date"></div>
           <div><label>Invoice Photo / PDF (max 350 KB)</label><input id="purchaseInvoiceFile" type="file" accept="image/*,.pdf"></div>
         </div>
       </div>
       <div class="panel">
-        <div class="section-title"><h3>Purchased Products</h3><div class="actions" style="margin-top:0"><button type="button" class="blue" onclick="addPurchaseRow()">+ Add Product Row</button><button type="button" class="green" onclick="openQuickProduct()">+ Add New Product</button></div></div>
+        <div class="section-title"><h3>Purchased Products</h3><button type="button" class="blue" onclick="addPurchaseRow()">+ Add Product</button></div>
         <div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Discount ₹</th><th>GST %</th><th>Amount</th><th></th></tr></thead><tbody id="purchaseItems"></tbody></table></div>
         <div class="form-grid">
           <div><label>Other Cost (transport etc.) ₹</label><input id="purchaseOtherCost" type="number" min="0" step="0.01" value="0" oninput="calculatePurchaseTotal()"></div>
@@ -240,36 +237,6 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
         <p id="purchaseMsg"></p>
       </div>
     </section>
-    <div id="purchaseSupplierModal" class="hidden" style="position:fixed;inset:0;background:#10182899;z-index:10000;overflow:auto;padding:20px">
-      <div class="panel" style="max-width:620px;margin:5vh auto">
-        <div class="section-title"><h3>Add Supplier to Purchase</h3><button type="button" class="red" onclick="closePurchaseSupplier()">Close</button></div>
-        <p class="small">Supplier details will be saved and selected automatically for this purchase.</p>
-        <div class="form-grid">
-          <div><label>Supplier / Firm Name *</label><input id="purchaseNewSupplierName" placeholder="Enter supplier name"></div>
-          <div><label>Mobile Number</label><input id="purchaseNewSupplierPhone" type="tel" placeholder="Mobile number"></div>
-          <div><label>Email (Optional)</label><input id="purchaseNewSupplierEmail" type="email" placeholder="Email address"></div>
-          <div><label>Opening Outstanding (₹)</label><input id="purchaseNewSupplierOpening" type="number" min="0" step="0.01" value="0"></div>
-          <div style="grid-column:1/-1"><label>Full Address</label><textarea id="purchaseNewSupplierAddress" rows="2" placeholder="Supplier full address"></textarea></div>
-        </div>
-        <div class="actions"><button type="button" class="green" id="purchaseNewSupplierSave" onclick="savePurchaseSupplier()">Save Supplier & Select</button><button type="button" class="dark" onclick="closePurchaseSupplier()">Cancel</button></div>
-        <p id="purchaseNewSupplierMsg"></p>
-      </div>
-    </div>
-    <div id="quickProductModal" class="hidden" style="position:fixed;inset:0;background:#10182899;z-index:9999;overflow:auto;padding:20px">
-      <div class="panel" style="max-width:620px;margin:5vh auto">
-        <div class="section-title"><h3>Add New Product</h3><button type="button" class="red" onclick="closeQuickProduct()">Close</button></div>
-        <p class="small">Save the new product here. It will be added to your product list and selected in this purchase row with zero opening stock.</p>
-        <div class="form-grid">
-          <div><label>Product Name</label><input id="quickProductName" placeholder="Enter new product name"></div>
-          <div><label>Selling Price (₹)</label><input id="quickProductPrice" type="number" min="0" step="0.01" placeholder="Selling price"></div>
-          <div><label>Category</label><select id="quickProductCategory"><option value="">Select Category</option><option>Home & Kitchen</option><option>Cleaning & Household</option><option>Plastic Items</option><option>Kitchen Tools</option><option>Home Decor</option><option>Storage & Organizers</option><option>Beauty & Personal Care</option><option>Electronics & Accessories</option><option>Trending Products</option><option>Other Products</option></select></div>
-          <div><label>Product Photo</label><input id="quickProductPhoto" type="file" accept="image/*"></div>
-        </div>
-        <div class="actions"><button type="button" class="green" id="quickProductSaveBtn" onclick="saveQuickProduct()">Save Product & Select</button><button type="button" class="dark" onclick="closeQuickProduct()">Cancel</button></div>
-        <p id="quickProductMsg"></p>
-      </div>
-    </div>
-
     <section class="page" id="page-purchaseHistory">
       <div class="page-head"><div><h2>Purchase History</h2><p>Invoices, purchase rates, payments and supplier returns.</p></div><button class="light-btn" onclick="loadPurchases()">Refresh History</button></div>
       <p id="purchaseHistoryMsg" class="muted"></p><div id="purchaseHistoryList"></div>
@@ -325,6 +292,8 @@ function showPage(name){
  if(name==='suppliers')loadSuppliers();
  window.scrollTo({top:0,behavior:'smooth'});
 }
+function listFromApi(data,key){return Array.isArray(data)?data:(Array.isArray(data?.[key])?data[key]:[]);}
+
 function updateDashboard(){
  $('totalProducts').textContent=products.length;$('totalOrders').textContent=orders.length;
  $('pendingOrders').textContent=orders.filter(o=>o.status==='Pending').length;
@@ -389,7 +358,7 @@ async function login(){try{let r=await fetch('/api/login',{method:'POST',headers
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();$('purchaseDate').value=todayISO();showPage('dashboard');}
 async function logout(){await fetch('/api/logout',{method:'POST'});location.reload();}
 async function load(){
- try{let r=await fetch('/api/products');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load products');products=d.products||[];
+ try{let r=await fetch('/api/products');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load products');products=listFromApi(d,'products');
  $('list').innerHTML=products.map(p=>`<div class="item"><img src="${esc(p.image)}" alt=""><div class="item-info"><b>${esc(p.name)}</b><br>₹${esc(p.price||'')}<br>Category: ${esc(p.category||'Not selected')}<br>Stock: <span class="${Number(p.quantity)>0?'stock':'out'}">${Number(p.quantity)||0} units ${Number(p.quantity)>0?'':'(Out of Stock)'}</span></div><button onclick="edit('${esc(p.id)}')">Edit</button><button class="red" onclick="del('${esc(p.id)}')">Delete</button></div>`).join('')||'No products added yet.';
  renderBillProducts();updateDashboard();
  }catch(e){$('msg').textContent=e.message;}
@@ -409,16 +378,12 @@ function quickAdd(id){addProductToCart(id);}function addBillProduct(){let id=$('
 function addProductToCart(id){let p=products.find(x=>x.id===id);if(!p)return;let existing=billCart.find(x=>x.id===id);if(existing){if(existing.quantity>=Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}existing.quantity++;}else{if(Number(p.quantity)<=0){$('billingMsg').textContent='This product is out of stock.';return;}billCart.push({id:p.id,name:p.name,price:p.price,quantity:1});}$('billingMsg').textContent='';renderBillCart();}
 function changeBillQty(id,change){let item=billCart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!item||!p)return;let next=item.quantity+change;if(next<=0)billCart=billCart.filter(x=>x.id!==id);else if(next>Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}else item.quantity=next;$('billingMsg').textContent='';renderBillCart();}
 function removeBillItem(id){billCart=billCart.filter(x=>x.id!==id);renderBillCart();}
-function getBillTotal(){return billCart.reduce((sum,item)=>sum+Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity,0);}
-function updateBillPaymentFields(){const mode=$('billPaymentMode').value,total=getBillTotal();$('billPaid').value=mode==='Credit'?'0':(mode==='Partial'?'':total.toFixed(2));$('billPaid').disabled=mode==='Credit';updateBillPaymentSummary();}
-function updateBillPaymentSummary(){const total=getBillTotal(),paid=Math.max(0,Number($('billPaid').value)||0),balance=Math.max(0,total-paid);$('billPaymentSummary').textContent='Received: ₹'+money(paid)+' | Balance: ₹'+money(balance);}
-function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;if($('billPaymentMode').value==='Cash'||$('billPaymentMode').value==='UPI/Online')$('billPaid').value=total.toFixed(2);if($('billPaymentMode').value==='Credit')$('billPaid').value='0';updateBillPaymentSummary();}
-function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='Cash';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();updateBillPaymentFields();}
+function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;}
+function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billingMsg').textContent='';renderBillCart();}
 async function createRetailBill(){
  if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
- const total=getBillTotal(),mode=$('billPaymentMode').value,paid=Number($('billPaid').value);if(!Number.isFinite(paid)||paid<0||paid>total){$('billingMsg').textContent='Enter a valid received amount.';return;}if(mode==='Cash'||mode==='UPI/Online'){if(Math.abs(paid-total)>0.009){$('billingMsg').textContent='For Cash or UPI/Online, received amount must equal the bill total. Choose Partial Payment if some amount is due.';return;}}if(mode==='Credit'&&paid!==0){$('billingMsg').textContent='For Credit, received amount must be zero.';return;}if(mode==='Partial'&&(paid<=0||paid>=total)){$('billingMsg').textContent='Partial payment must be more than zero and less than the bill total.';return;}
  const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
- try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),payment_mode:mode,paid_amount:paid,items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');d.id=d.id||d.bill_id;window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='Cash';$('billPaid').value='0';renderBillCart();updateBillPaymentFields();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
+ try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');d.id=d.id||d.bill_id;window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';renderBillCart();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
 }
 function getPrinterConfig(){try{return JSON.parse(localStorage.getItem('asd_printer_settings')||'{"type":"thermal","width":"58","customWidth":58}');}catch(e){return {type:'thermal',width:'58',customWidth:58};}}
 function loadPrinterSettings(){let c=getPrinterConfig();$('printerType').value=c.type||'thermal';$('paperWidth').value=c.width||'58';$('customWidth').value=c.customWidth||58;toggleCustomWidth();}
@@ -431,29 +396,24 @@ function retailSocialLinks(){
     map:$('settingMap')?.value.trim()||'https://share.google/iU7w5dp4GeoPcdL9O'
   };
 }
-function retailPaymentDetails(b){
-  if(Number(b.payment_recorded)!==1){return {mode:'Not recorded (old bill)',paid:'Not recorded',due:'Not recorded'};}
-  return {mode:b.payment_mode||'Not specified',paid:'₹'+money(b.paid_amount),due:'₹'+money(b.balance_amount)};
-}
-function retailBillMessage(b){let links=retailSocialLinks(),pay=retailPaymentDetails(b);let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\nPayment: '+pay.mode+'\nReceived: '+pay.paid+'\nBalance Due: '+pay.due+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
+  function retailBillMessage(b){let links=retailSocialLinks();let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
 function sendRetailBillWhatsApp(b){if(!b)return;let phone=String(b.customer_phone||'').replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer ka valid mobile number bill mein nahi hai.');return;}let url='https://wa.me/'+phone+'?text='+encodeURIComponent(retailBillMessage(b));window.open(url,'_blank','noopener');}
 function sendRetailBillWhatsAppById(id){let b=retailBills.find(x=>String(x.id)===String(id));if(!b&&window.lastSavedRetailBill&&String(window.lastSavedRetailBill.id)===String(id))b=window.lastSavedRetailBill;sendRetailBillWhatsApp(b);}
 function printRetailBill(b){
  const cfg=getPrinterConfig(),width=getReceiptWidth(),items=(b.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${Number(i.quantity)}</td><td style="text-align:right">${money(i.price)}</td><td style="text-align:right">${money(Number(i.price)*Number(i.quantity))}</td></tr>`).join('');
  const isA4=cfg.width==='a4';
  $('printArea').className=isA4?'a4':'receipt';$('printArea').style.setProperty('--receipt-width',width);
- const pay=retailPaymentDetails(b);
- $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><p><b>Payment:</b> ${esc(pay.mode)}</p><p><b>Received:</b> ${esc(pay.paid)}</p><p><b>Balance Due:</b> ${esc(pay.due)}</p><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
+ $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
  $('printArea').style.display='block';window.print();$('printArea').style.display='none';
 }
-function testPrint(){let demo={bill_number:'TEST-001',created_at:Date.now(),customer_name:'Walk-in Customer',customer_phone:'',payment_mode:'Cash',paid_amount:100,balance_amount:0,payment_recorded:1,items:[{name:'Sample Product',quantity:2,price:50}],subtotal:100};$('printerMsg').textContent='Opening test receipt preview…';printRetailBill(demo);}
-async function loadRetailBills(){$('billHistoryMsg')&&($('billHistoryMsg').textContent='Loading bills...');try{let r=await fetch('/api/retail-bills');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load bill history');retailBills=d.bills||[];renderRetailBills();$('billHistoryMsg').textContent=retailBills.length?retailBills.length+' bill(s) found. Showing latest 200.':'No retail bills yet.';}catch(e){if($('billHistoryMsg'))$('billHistoryMsg').textContent=e.message;}}
-function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>{const pay=retailPaymentDetails(b);return `<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}<br><b>Payment:</b> ${esc(pay.mode)}<br><b>Received:</b> ${esc(pay.paid)}<br><b>Balance Due:</b> ${esc(pay.due)}</div><div class="actions"><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}<button class="red" onclick="deleteRetailBill('${esc(b.id)}')">Delete</button></div></div>`;}).join('')||'<p class="muted">No retail bills found.</p>'; }
+function testPrint(){let demo={bill_number:'TEST-001',created_at:Date.now(),customer_name:'Walk-in Customer',customer_phone:'',items:[{name:'Sample Product',quantity:2,price:50}],subtotal:100};$('printerMsg').textContent='Opening test receipt preview…';printRetailBill(demo);}
+async function loadRetailBills(){$('billHistoryMsg')&&($('billHistoryMsg').textContent='Loading bills...');try{let r=await fetch('/api/retail-bills');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load bill history');retailBills=listFromApi(d,'bills');renderRetailBills();$('billHistoryMsg').textContent=retailBills.length?retailBills.length+' bill(s) found. Showing latest 200.':'No retail bills yet.';}catch(e){if($('billHistoryMsg'))$('billHistoryMsg').textContent=e.message;}}
+function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>`<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}</div><div class="actions"><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}</div></div>`).join('')||'<p class="muted">No retail bills found.</p>';}
 function reprintRetailBill(id){let b=retailBills.find(x=>x.id===id);if(b)printRetailBill(b);}
-async function loadOrders(){$('orderMsg').textContent='Loading orders...';try{let r=await fetch('/api/orders');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load orders');orders=d.orders||[];$('orderMsg').textContent=orders.length?orders.length+' order(s) found.':'No customer orders yet.';renderOrders();updateDashboard();}catch(e){$('orderMsg').textContent=e.message;}}
+async function loadOrders(){$('orderMsg').textContent='Loading orders...';try{let r=await fetch('/api/orders');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load orders');orders=listFromApi(d,'orders');$('orderMsg').textContent=orders.length?orders.length+' order(s) found.':'No customer orders yet.';renderOrders();updateDashboard();}catch(e){$('orderMsg').textContent=e.message;}}
 function renderOrders(){
  $('orders').innerHTML=orders.map(o=>{let location=o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner';let items=(o.items||[]).map(i=>`<div>${esc(i.name)} × ${Number(i.quantity)} — ₹${Number(i.price)*Number(i.quantity)}</div>`).join('');let statuses=['Pending','Confirmed','Processing','Shipped','Delivered','Cancelled'];
- return `<div class="order"><h3>Order #${esc(o.id)}</h3><div class="details"><b>Customer:</b> ${esc(o.customer_name)}<br><b>Phone:</b> ${esc(o.phone)}<br><b>Email:</b> ${esc(o.email||'Not provided')}<br><b>Address:</b> ${esc(o.address)}<br><b>Area:</b> ${esc(o.area||'Not provided')}<br><b>City:</b> ${esc(o.city)}, ${esc(o.state)}<br><b>PIN Code:</b> ${esc(o.pincode)}<br><b>Landmark:</b> ${esc(o.landmark||'Not provided')}<br><b>Delivery:</b> ${location}<br><b>Order Date:</b> ${new Date(o.created_at).toLocaleString()}<br><b>Status:</b> <select style="max-width:220px" onchange="updateOrderStatus('${esc(o.id)}',this.value)" ${o.status==='Cancelled'?'disabled':''}>${statuses.map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></div><h4>Products</h4>${items}<p><b>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</b></p><p class="muted">Courier charges are payable separately by the customer.</p><div class="actions"><button onclick="makePDF('${esc(o.id)}')">Save Order PDF</button><button class="green" onclick="sendWhatsApp('${esc(o.id)}')">WhatsApp Customer</button><button class="red" onclick="deleteOrder('${esc(o.id)}')">Delete</button></div></div>`;
+ return `<div class="order"><h3>Order #${esc(o.id)}</h3><div class="details"><b>Customer:</b> ${esc(o.customer_name)}<br><b>Phone:</b> ${esc(o.phone)}<br><b>Email:</b> ${esc(o.email||'Not provided')}<br><b>Address:</b> ${esc(o.address)}<br><b>Area:</b> ${esc(o.area||'Not provided')}<br><b>City:</b> ${esc(o.city)}, ${esc(o.state)}<br><b>PIN Code:</b> ${esc(o.pincode)}<br><b>Landmark:</b> ${esc(o.landmark||'Not provided')}<br><b>Delivery:</b> ${location}<br><b>Order Date:</b> ${new Date(o.created_at).toLocaleString()}<br><b>Status:</b> <select style="max-width:220px" onchange="updateOrderStatus('${esc(o.id)}',this.value)" ${o.status==='Cancelled'?'disabled':''}>${statuses.map(s=>`<option value="${s}" ${o.status===s?'selected':''}>${s}</option>`).join('')}</select></div><h4>Products</h4>${items}<p><b>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</b></p><p class="muted">Courier charges are payable separately by the customer.</p><div class="actions"><button onclick="makePDF('${esc(o.id)}')">Save Order PDF</button><button class="green" onclick="sendWhatsApp('${esc(o.id)}')">WhatsApp Customer</button></div></div>`;
  }).join('');
 }
 async function updateOrderStatus(id,status){if(status==='Cancelled'&&!confirm('Cancel this order and restore stock?')){await loadOrders();return;}try{let r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});let d=await r.json();if(!r.ok)alert(d.error||'Could not update order');else alert(d.message||'Order status updated');await loadOrders();await load();}catch(e){alert('Could not update order status.');await loadOrders();}}
@@ -465,37 +425,6 @@ function todayISO(){return new Date().toISOString().slice(0,10);}
 function productOptions(selected=''){
   return '<option value="">Choose product</option>'+products.map(p=>`<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)} (Stock: ${Number(p.quantity)||0})</option>`).join('');
 }
-let quickProductTargetRow=null;
-function openQuickProduct(){
-  const rows=[...document.querySelectorAll('#purchaseItems tr')];
-  quickProductTargetRow=rows.length?rows[rows.length-1].id:null;
-  if(!quickProductTargetRow){addPurchaseRow();quickProductTargetRow=[...document.querySelectorAll('#purchaseItems tr')].at(-1)?.id||null;}
-  $('quickProductName').value='';$('quickProductPrice').value='';$('quickProductCategory').value='';$('quickProductPhoto').value='';$('quickProductMsg').textContent='';
-  $('quickProductModal').classList.remove('hidden');$('quickProductName').focus();
-}
-function closeQuickProduct(){$('quickProductModal').classList.add('hidden');}
-async function saveQuickProduct(){
-  const name=$('quickProductName').value.trim(),price=$('quickProductPrice').value.trim(),category=$('quickProductCategory').value,file=$('quickProductPhoto').files[0];
-  if(!name){$('quickProductMsg').textContent='Enter product name.';return;}
-  if(!category){$('quickProductMsg').textContent='Select a category.';return;}
-  if(!file){$('quickProductMsg').textContent='Select product photo.';return;}
-  if(file.size>3*1024*1024){$('quickProductMsg').textContent='Photo must be smaller than 3 MB.';return;}
-  const btn=$('quickProductSaveBtn');btn.disabled=true;btn.textContent='Saving...';
-  try{
-    const image=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(file);});
-    const r=await fetch('/api/products',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,price,category,image,quantity:0})});
-    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not add product.');
-    await load();
-    let target=quickProductTargetRow&&$(quickProductTargetRow);
-    if(!target){addPurchaseRow();target=[...document.querySelectorAll('#purchaseItems tr')].at(-1);}
-    const select=target?.querySelector('.pur-product');
-    if(select){select.innerHTML=productOptions(d.id);select.value=d.id;}
-    $('purchaseMsg').textContent='New product added and selected. Enter purchase quantity and rate.';
-    closeQuickProduct();calculatePurchaseTotal();
-  }catch(e){$('quickProductMsg').textContent=e.message||'Could not add product.';}
-  finally{btn.disabled=false;btn.textContent='Save Product & Select';}
-}
-
 function addPurchaseRow(){
   const id=++purchaseRowCounter,tbody=$('purchaseItems');
   const tr=document.createElement('tr');tr.id='purchase-row-'+id;
@@ -570,33 +499,12 @@ async function savePurchase(){
   }catch(e){$('purchaseMsg').textContent=e.message;}
   finally{btn.disabled=false;btn.textContent='Save Purchase & Add Stock';}
 }
-function openPurchaseSupplier(){
-  ['purchaseNewSupplierName','purchaseNewSupplierPhone','purchaseNewSupplierEmail','purchaseNewSupplierAddress'].forEach(id=>$(id).value='');
-  $('purchaseNewSupplierOpening').value='0';$('purchaseNewSupplierMsg').textContent='';
-  $('purchaseSupplierModal').classList.remove('hidden');$('purchaseNewSupplierName').focus();
-}
-function closePurchaseSupplier(){$('purchaseSupplierModal').classList.add('hidden');}
-async function savePurchaseSupplier(){
-  const payload={name:$('purchaseNewSupplierName').value.trim(),phone:$('purchaseNewSupplierPhone').value.trim(),email:$('purchaseNewSupplierEmail').value.trim(),address:$('purchaseNewSupplierAddress').value.trim(),opening_balance:Number($('purchaseNewSupplierOpening').value)||0};
-  if(!payload.name){$('purchaseNewSupplierMsg').textContent='Please enter supplier name.';return;}
-  if(payload.opening_balance<0){$('purchaseNewSupplierMsg').textContent='Opening outstanding cannot be negative.';return;}
-  const btn=$('purchaseNewSupplierSave');btn.disabled=true;btn.textContent='Saving...';
-  try{
-    const r=await fetch('/api/suppliers',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
-    const d=await r.json();if(!r.ok)throw Error(d.error||'Could not save supplier.');
-    await loadSuppliers();$('purchaseSupplier').value=d.id||'';
-    $('purchaseMsg').textContent='Supplier saved and selected for this purchase.';
-    closePurchaseSupplier();
-  }catch(e){$('purchaseNewSupplierMsg').textContent=e.message||'Could not save supplier.';}
-  finally{btn.disabled=false;btn.textContent='Save Supplier & Select';}
-}
-
 async function loadSuppliers(){
   try{
     const r=await fetch('/api/suppliers'),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load suppliers');
-    suppliers=d.suppliers||[];
+    suppliers=listFromApi(d,'suppliers');
     const select=$('purchaseSupplier');if(select){const keep=select.value;select.innerHTML='<option value="">Select supplier (optional)</option>'+suppliers.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');select.value=keep;}
-    $('supplierList').innerHTML=suppliers.map(s=>`<div class="item"><div class="item-info"><b>${esc(s.name)}</b><br>${esc(s.phone||'No phone')} · Opening: ₹${money(s.opening_balance||0)}</div><button onclick="viewSupplierLedger('${esc(s.id)}')">Ledger</button><button class="red" onclick="deleteSupplier('${esc(s.id)}')">Delete</button></div>`).join('')||'<p class="muted">No suppliers added yet.</p>';
+    $('supplierList').innerHTML=suppliers.map(s=>`<div class="item"><div class="item-info"><b>${esc(s.name)}</b><br>${esc(s.phone||'No phone')} · Opening: ₹${money(s.opening_balance||0)}</div><button onclick="viewSupplierLedger('${esc(s.id)}')">Ledger</button></div>`).join('')||'<p class="muted">No suppliers added yet.</p>';
   }catch(e){if($('supplierMsg'))$('supplierMsg').textContent=e.message;}
 }
 async function addSupplier(){
@@ -624,7 +532,7 @@ async function viewSupplierLedger(id){
       <div class="stat"><small>Outstanding</small><strong>₹${money(t.balance)}</strong></div></div>
       <div class="actions"><button class="green" onclick="recordSupplierPayment('${esc(id)}')">Record Payment</button></div>
       <h4>Purchase Invoices</h4>${(d.purchases||[]).map(p=>`<div class="item"><div class="item-info"><b>${esc(p.invoice_number||p.id)}</b><br>${esc(p.purchase_date)} · Total ₹${money(p.grand_total)} · Paid ₹${money(p.paid_amount)} · Due ₹${money(p.balance_amount)}</div></div>`).join('')||'<p class="muted">No purchases.</p>'}
-      <h4>Payments</h4>${(d.payments||[]).map(p=>`<div class="item"><div class="item-info">₹${money(p.amount)} · ${esc(p.payment_date)} · ${esc(p.payment_mode||'')}</div><button class="red" onclick="deleteSupplierPayment('${esc(p.id)}','${esc(id)}')">Delete</button></div>`).join('')||'<p class="muted">No payments.</p>'}`;
+      <h4>Payments</h4>${(d.payments||[]).map(p=>`<div class="item"><div class="item-info">₹${money(p.amount)} · ${esc(p.payment_date)} · ${esc(p.payment_mode||'')}</div></div>`).join('')||'<p class="muted">No payments.</p>'}`;
   }catch(e){$('supplierLedger').textContent=e.message;}
 }
 function closeSupplierLedger(){$('supplierLedgerPanel').classList.add('hidden');activeSupplierLedger=null;}
@@ -641,14 +549,13 @@ async function loadPurchases(){
   $('purchaseHistoryMsg').textContent='Loading purchases...';
   try{
     const r=await fetch('/api/purchases'),d=await r.json();if(!r.ok)throw Error(d.error||'Could not load purchases');
-    purchases=d.purchases||[];
+    purchases=listFromApi(d,'purchases');
     $('purchaseHistoryMsg').textContent=purchases.length?`${purchases.length} purchase record(s).`:'No purchases found.';
     $('purchaseHistoryList').innerHTML=purchases.map(p=>{
       const rows=(p.items||[]).map(i=>`<tr><td>${esc(i.product_name)}</td><td>${Number(i.quantity)}</td><td>₹${money(i.purchase_rate)}</td><td>₹${money(i.selling_price)}</td><td>₹${money(i.line_total)}</td></tr>`).join('');
       const invoice=p.invoice_file?`<a href="${esc(p.invoice_file)}" target="_blank" rel="noopener">View invoice attachment</a>`:'No invoice attached';
       const returnButtons=(p.items||[]).map(i=>`<button class="red" onclick="returnPurchaseItem('${esc(p.id)}','${esc(i.product_id)}','${esc(i.product_name)}')">Return ${esc(i.product_name)}</button>`).join(' ');
-      const returnDeleteButtons=(p.returns||[]).map(x=>`<button class="red" onclick="deletePurchaseReturn('${esc(x.id)}')">Delete Return ${esc(x.id.slice(0,8))}</button>`).join(' ');
-      return `<div class="order"><h3>Purchase ${esc(p.invoice_number||p.id)}</h3><div class="details"><b>Date:</b> ${esc(p.purchase_date)}<br><b>Supplier:</b> ${esc(p.supplier_name||'Not selected')}<br><b>Subtotal:</b> ₹${money(p.subtotal)} · <b>Discount:</b> ₹${money(p.discount_total)} · <b>GST:</b> ₹${money(p.gst_total)}<br><b>Other cost:</b> ₹${money(p.other_cost)} · <b>Total:</b> ₹${money(p.grand_total)}<br><b>Paid:</b> ₹${money(p.paid_amount)} · <b>Balance:</b> ₹${money(p.balance_amount)}<br>${invoice}</div><div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Line Total</th></tr></thead><tbody>${rows}</tbody></table></div><div class="actions">${returnButtons}<button class="red" onclick="deletePurchase('${esc(p.id)}')">Delete Purchase</button>${returnDeleteButtons}</div></div>`;
+      return `<div class="order"><h3>Purchase ${esc(p.invoice_number||p.id)}</h3><div class="details"><b>Date:</b> ${esc(p.purchase_date)}<br><b>Supplier:</b> ${esc(p.supplier_name||'Not selected')}<br><b>Subtotal:</b> ₹${money(p.subtotal)} · <b>Discount:</b> ₹${money(p.discount_total)} · <b>GST:</b> ₹${money(p.gst_total)}<br><b>Other cost:</b> ₹${money(p.other_cost)} · <b>Total:</b> ₹${money(p.grand_total)}<br><b>Paid:</b> ₹${money(p.paid_amount)} · <b>Balance:</b> ₹${money(p.balance_amount)}<br>${invoice}</div><div class="table-wrap"><table><thead><tr><th>Product</th><th>Qty</th><th>Purchase Rate</th><th>Selling Price</th><th>Line Total</th></tr></thead><tbody>${rows}</tbody></table></div><div class="actions">${returnButtons}</div></div>`;
     }).join('');
   }catch(e){$('purchaseHistoryMsg').textContent=e.message;}
 }
@@ -663,18 +570,6 @@ async function returnPurchaseItem(purchaseId,productId,productName){
     await Promise.all([loadPurchases(),load(),loadSuppliers()]);
   }catch(e){alert(e.message);}
 }
-
-async function deleteRecord(url,message,refresh){
-  if(!confirm(message+' This action cannot be undone. Continue?'))return;
-  try{const r=await fetch(url,{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Delete failed.');alert(d.message||'Deleted successfully.');await refresh();}
-  catch(e){alert(e.message||'Could not delete record.');}
-}
-function deleteOrder(id){return deleteRecord('/api/orders?id='+encodeURIComponent(id),'Delete this online order?',async()=>{await Promise.all([loadOrders(),load()]);});}
-function deleteRetailBill(id){return deleteRecord('/api/retail-bills?id='+encodeURIComponent(id),'Delete this retail bill?',async()=>{await Promise.all([loadRetailBills(),load()]);});}
-function deletePurchase(id){return deleteRecord('/api/purchases?id='+encodeURIComponent(id),'Delete this purchase bill? Purchased stock will be reduced.',async()=>{await Promise.all([loadPurchases(),load(),loadSuppliers()]);});}
-function deletePurchaseReturn(id){return deleteRecord('/api/purchase-returns?id='+encodeURIComponent(id),'Delete this purchase return? Returned stock will be added back.',async()=>{await Promise.all([loadPurchases(),load(),loadSuppliers()]);});}
-function deleteSupplierPayment(id,supplierId){return deleteRecord('/api/supplier-payments?id='+encodeURIComponent(id),'Delete this supplier payment?',async()=>{await Promise.all([viewSupplierLedger(supplierId),loadSuppliers()]);});}
-function deleteSupplier(id){return deleteRecord('/api/suppliers?id='+encodeURIComponent(id),'Delete this supplier? Purchase history will be retained without supplier details.',async()=>{await Promise.all([loadSuppliers(),loadPurchases()]);closeSupplierLedger();});}
 
 function renderBillHistoryShortcut(){/* history is loaded and available below POS in the next update */}
 fetch('/api/me').then(r=>{if(r.ok)showApp();}).catch(()=>{});
