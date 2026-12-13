@@ -125,9 +125,10 @@ async function getProduct(db, productId) {
     .bind(productId).first();
 }
 
+
 async function updateStock(db, productId, change) {
   await db.prepare(
-    "UPDATE products SET stock = COALESCE(stock, 0) + ? WHERE id = ?"
+    "UPDATE products SET quantity = COALESCE(quantity, 0) + ? WHERE id = ?"
   ).bind(change, productId).run();
 }
 
