@@ -467,7 +467,25 @@ function renderOrders(){
 }
 async function updateOrderStatus(id,status){if(status==='Cancelled'&&!confirm('Cancel this order and restore stock?')){await loadOrders();return;}try{let r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,status})});let d=await r.json();if(!r.ok)alert(d.error||'Could not update order');else alert(d.message||'Order status updated');await loadOrders();await load();}catch(e){alert('Could not update order status.');await loadOrders();}}
 async function deleteOnlineOrder(id){if(!confirm('Is order ko permanently delete karna hai? Stock deduction hua tha to stock wapas add hoga.'))return;try{const r=await fetch('/api/orders?id='+encodeURIComponent(id),{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Order delete nahi hua.');alert(d.message||'Order deleted.');await Promise.all([loadOrders(),load()]);}catch(e){alert(e.message);}}
-async function deleteRetailBill(id){if(!confirm('Is retail bill ko delete karna hai? Is bill ke products ka stock wapas add hoga.'))return;try{const r=await fetch('/api/retail-bills?id='+encodeURIComponent(id),{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Bill delete nahi hua.');alert(d.message||'Retail bill deleted.');await Promise.all([loadRetailBills(),load()]);}catch(e){alert(e.message);}}
+
+async function deleteRetailBill(id){
+  if(!confirm('Is retail bill ko delete karna hai? Is bill ke products ka stock wapas add hoga.'))return;
+  try{
+    const r=await fetch('/api/retail-bills?id='+encodeURIComponent(id),{method:'DELETE'});
+    const text=await r.text();
+    let d;
+    try{
+      d=JSON.parse(text);
+    }catch{
+      throw Error('Server response JSON nahi hai. Status: '+r.status+' | '+text.slice(0,200));
+    }
+    if(!r.ok)throw Error(d.error||'Bill delete nahi hua.');
+    alert(d.message||'Retail bill deleted.');
+    await Promise.all([loadRetailBills(),load()]);
+  }catch(e){
+    alert(e.message);
+  }
+}
 function makePDF(id){let o=orders.find(x=>x.id===id);if(!o)return;let items=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.quantity)}</td><td>₹${Number(i.price).toLocaleString('en-IN')}</td><td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td></tr>`).join('');$('printArea').className='a4';$('printArea').innerHTML=`<div style="font-family:Arial;color:#222"><h1>Apni Sasti Dukan</h1><h2>Customer Order</h2><p><b>Order ID:</b> ${esc(o.id)}</p><p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p><hr><h3>Customer Details</h3><p><b>Name:</b> ${esc(o.customer_name)}</p><p><b>Phone:</b> ${esc(o.phone)}</p><p><b>Email:</b> ${esc(o.email||'Not provided')}</p><h3>Delivery Address</h3><p>${esc(o.address)}, ${esc(o.area||'')}</p><p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p><p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p><p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p><p><b>Status:</b> ${esc(o.status)}</p><h3>Order Items</h3><table><tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${items}</table><h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2><p>Courier charges will be paid separately by the customer.</p><p>Payment will be coordinated through WhatsApp.</p></div>`;$('printArea').style.display='block';window.print();$('printArea').style.display='none';}
 function sendWhatsApp(id){let o=orders.find(x=>x.id===id);if(!o)return;let phone=String(o.phone).replace(/\D/g,'');if(!phone){alert('Customer phone number is missing.');return;}let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');}
 
