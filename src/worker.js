@@ -414,7 +414,7 @@ export default {
 
         const product = await getProduct(env.DB, productId);
         if (!product) return json({ error: "Product not found: " + productId }, 400);
-        if (number(product.stock) < quantity) {
+        if (number(product.quantity) < quantity) {
           return json({ error: "Insufficient stock for " + product.name }, 400);
         }
       }
