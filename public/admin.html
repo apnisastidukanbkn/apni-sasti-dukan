@@ -10,6 +10,8 @@
 button,input,select{font:inherit}button{border:0;border-radius:9px;padding:11px 15px;background:var(--orange);color:#fff;cursor:pointer;font-weight:600}button:hover{filter:brightness(.96)}button:disabled{opacity:.5;cursor:not-allowed}
 input,select{width:100%;padding:12px;border:1px solid #d9dee7;border-radius:9px;background:#fff;color:var(--ink);margin:5px 0}
 label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{display:none!important}.muted{color:var(--muted)}.small{font-size:12px;color:var(--muted)}
+body:not(.auth-ready) #login{display:none!important;}
+body:not(.auth-ready)::before{content:"Checking login...";position:fixed;inset:0;display:grid;place-items:center;background:#f4f6fa;color:#202735;font:600 16px Arial,sans-serif;z-index:9999;}
 #login{max-width:420px;margin:9vh auto;padding:28px;background:#fff;border-radius:18px;box-shadow:0 12px 40px #18243a12}
 #login h2{margin-top:0}.login-brand{color:var(--orange);font-weight:800;font-size:22px;margin-bottom:20px}
 .app-shell{display:grid;grid-template-columns:245px minmax(0,1fr);min-height:100vh}
@@ -146,6 +148,17 @@ label{display:block;font-size:13px;font-weight:700;margin:12px 0 4px}.hidden{dis
           <label>Customer Mobile (Optional)</label><input id="billPhone" type="tel" placeholder="Mobile number">
           <div id="billCart"></div>
           <div class="bill-total">Total: ₹<span id="billTotal">0.00</span></div>
+          <label>Payment Mode</label>
+          <select id="billPaymentMode" onchange="updateBillPaymentFields()">
+            <option value="">Select payment mode</option>
+            <option value="Cash">Cash</option>
+            <option value="UPI/Online">UPI / Online</option>
+            <option value="Credit">Credit (Udhaar)</option>
+            <option value="Partial">Partial Payment</option>
+          </select>
+          <label>Amount Received (₹)</label>
+          <input id="billPaid" type="number" min="0" step="0.01" value="0" oninput="updateBillPaymentSummary()" placeholder="Amount received">
+          <div class="notice" id="billPaymentSummary">Select payment mode to calculate received amount and balance.</div>
           <div class="actions"><button class="green" id="createBillBtn" onclick="createRetailBill()">Save Bill & Print</button><button class="dark" onclick="clearBill()">Clear Bill</button></div>
           <p id="billingMsg"></p>
           <div class="notice">Receipt width follows your Printer Settings. You can switch printer size later without changing billing or stock features.</div>
@@ -378,37 +391,73 @@ function quickAdd(id){addProductToCart(id);}function addBillProduct(){let id=$('
 function addProductToCart(id){let p=products.find(x=>x.id===id);if(!p)return;let existing=billCart.find(x=>x.id===id);if(existing){if(existing.quantity>=Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}existing.quantity++;}else{if(Number(p.quantity)<=0){$('billingMsg').textContent='This product is out of stock.';return;}billCart.push({id:p.id,name:p.name,price:p.price,quantity:1});}$('billingMsg').textContent='';renderBillCart();}
 function changeBillQty(id,change){let item=billCart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!item||!p)return;let next=item.quantity+change;if(next<=0)billCart=billCart.filter(x=>x.id!==id);else if(next>Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}else item.quantity=next;$('billingMsg').textContent='';renderBillCart();}
 function removeBillItem(id){billCart=billCart.filter(x=>x.id!==id);renderBillCart();}
-function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;}
-function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billingMsg').textContent='';renderBillCart();}
+function getBillTotal(){return billCart.reduce((sum,item)=>sum+Number(String(item.price??0).replace(/[₹,\s]/g,''))*Number(item.quantity||0),0);}
+function updateBillPaymentFields(){
+ const mode=$('billPaymentMode').value,total=getBillTotal(),paid=$('billPaid');
+ if(mode==='Cash'||mode==='UPI/Online')paid.value=money(total).replace(/,/g,'');
+ else if(mode==='Credit')paid.value='0';
+ paid.disabled=mode!=='Partial';
+ updateBillPaymentSummary();
+}
+function updateBillPaymentSummary(){
+ const mode=$('billPaymentMode').value,total=getBillTotal();
+ let received=Number($('billPaid').value)||0;
+ if(mode==='Cash'||mode==='UPI/Online')received=total;
+ if(mode==='Credit')received=0;
+ const balance=Math.max(0,total-received);
+ $('billPaymentSummary').textContent=mode?`Payment: ${mode==='Partial'?'Partial Payment':mode} · Received: ₹${money(received)} · Balance Due: ₹${money(balance)}`:'Select payment mode to calculate received amount and balance.';
+}
+function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;updateBillPaymentFields();}
+function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();}
 async function createRetailBill(){
  if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
+ const payment_mode=$('billPaymentMode').value,total=getBillTotal();
+ let paid_amount=Number($('billPaid').value)||0;
+ if(!payment_mode){$('billingMsg').textContent='Please select payment mode.';return;}
+ if(payment_mode==='Cash'||payment_mode==='UPI/Online')paid_amount=total;
+ if(payment_mode==='Credit')paid_amount=0;
+ if(payment_mode==='Partial'&&(paid_amount<=0||paid_amount>=total)){$('billingMsg').textContent='Partial payment must be more than ₹0 and less than the bill total.';return;}
+ if(paid_amount<0||paid_amount>total){$('billingMsg').textContent='Received amount cannot be more than bill total.';return;}
  const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
- try{const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');d.id=d.id||d.bill_id;window.lastSavedRetailBill=d;$('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+ '\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';renderBillCart();await load();await loadRetailBills();}catch(e){$('billingMsg').textContent=e.message;}finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
+ try{
+  const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),payment_mode,paid_amount,items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};
+  const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+  const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');
+  d.id=d.id||d.bill_id;d.payment_mode=d.payment_mode||payment_mode;d.paid_amount=d.paid_amount??paid_amount;d.balance_amount=d.balance_amount??Math.max(0,total-paid_amount);d.subtotal=d.subtotal??total;
+  window.lastSavedRetailBill=d;
+  $('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+'\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');
+  printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';renderBillCart();await load();await loadRetailBills();
+ }catch(e){$('billingMsg').textContent=e.message;}
+ finally{btn.disabled=billCart.length===0;btn.textContent='Save Bill & Print';}
 }
 function getPrinterConfig(){try{return JSON.parse(localStorage.getItem('asd_printer_settings')||'{"type":"thermal","width":"58","customWidth":58}');}catch(e){return {type:'thermal',width:'58',customWidth:58};}}
 function loadPrinterSettings(){let c=getPrinterConfig();$('printerType').value=c.type||'thermal';$('paperWidth').value=c.width||'58';$('customWidth').value=c.customWidth||58;toggleCustomWidth();}
 function toggleCustomWidth(){$('customWidthWrap').classList.toggle('hidden',$('paperWidth').value!=='custom');}
 function savePrinterSettings(){let c={type:$('printerType').value,width:$('paperWidth').value,customWidth:Math.min(210,Math.max(30,Number($('customWidth').value)||58))};localStorage.setItem('asd_printer_settings',JSON.stringify(c));$('printerMsg').textContent='Printer settings saved on this device.';}
 function getReceiptWidth(){let c=getPrinterConfig();if(c.width==='a4')return '190mm';if(c.width==='custom')return (Math.min(210,Math.max(30,Number(c.customWidth)||58)))+'mm';return c.width+'mm';}
+function retailPaymentDetails(b){
+  if(!b||!b.payment_mode)return {mode:'Payment Details Not Recorded',received:'Not recorded',balance:'Not recorded'};
+  return {mode:b.payment_mode,received:'₹'+money(b.paid_amount),balance:'₹'+money(b.balance_amount)};
+}
 function retailSocialLinks(){
   return {
     instagram:$('settingInstagram')?.value.trim()||'',
     map:$('settingMap')?.value.trim()||'https://share.google/iU7w5dp4GeoPcdL9O'
   };
 }
-  function retailBillMessage(b){let links=retailSocialLinks();let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
+  function retailBillMessage(b){let links=retailSocialLinks(),payment=retailPaymentDetails(b);let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\nPayment Mode: '+payment.mode+'\nAmount Received: '+payment.received+'\nBalance Due: '+payment.balance+'\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
 function sendRetailBillWhatsApp(b){if(!b)return;let phone=String(b.customer_phone||'').replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer ka valid mobile number bill mein nahi hai.');return;}let url='https://wa.me/'+phone+'?text='+encodeURIComponent(retailBillMessage(b));window.open(url,'_blank','noopener');}
 function sendRetailBillWhatsAppById(id){let b=retailBills.find(x=>String(x.id)===String(id));if(!b&&window.lastSavedRetailBill&&String(window.lastSavedRetailBill.id)===String(id))b=window.lastSavedRetailBill;sendRetailBillWhatsApp(b);}
 function printRetailBill(b){
  const cfg=getPrinterConfig(),width=getReceiptWidth(),items=(b.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${Number(i.quantity)}</td><td style="text-align:right">${money(i.price)}</td><td style="text-align:right">${money(Number(i.price)*Number(i.quantity))}</td></tr>`).join('');
  const isA4=cfg.width==='a4';
  $('printArea').className=isA4?'a4':'receipt';$('printArea').style.setProperty('--receipt-width',width);
- $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
+ $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><hr><p><b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}</p><p><b>Received:</b> ${esc(retailPaymentDetails(b).received)}</p><p><b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}</p><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
  $('printArea').style.display='block';window.print();$('printArea').style.display='none';
 }
 function testPrint(){let demo={bill_number:'TEST-001',created_at:Date.now(),customer_name:'Walk-in Customer',customer_phone:'',items:[{name:'Sample Product',quantity:2,price:50}],subtotal:100};$('printerMsg').textContent='Opening test receipt preview…';printRetailBill(demo);}
 async function loadRetailBills(){$('billHistoryMsg')&&($('billHistoryMsg').textContent='Loading bills...');try{let r=await fetch('/api/retail-bills');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load bill history');retailBills=listFromApi(d,'bills');renderRetailBills();$('billHistoryMsg').textContent=retailBills.length?retailBills.length+' bill(s) found. Showing latest 200.':'No retail bills yet.';}catch(e){if($('billHistoryMsg'))$('billHistoryMsg').textContent=e.message;}}
-function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>`<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}</div><div class="actions"><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}<button class="red" onclick="deleteRetailBill('${esc(b.id)}')">Delete</button></div></div>`).join('')||'<p class="muted">No retail bills found.</p>';}
+function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>`<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}<br><b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}<br><b>Received:</b> ${esc(retailPaymentDetails(b).received)}<br><b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}</div><div class="actions"><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}<button class="red" onclick="deleteRetailBill('${esc(b.id)}')">Delete</button></div></div>`).join('')||'<p class="muted">No retail bills found.</p>';}
 function reprintRetailBill(id){let b=retailBills.find(x=>x.id===id);if(b)printRetailBill(b);}
 async function loadOrders(){$('orderMsg').textContent='Loading orders...';try{let r=await fetch('/api/orders');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load orders');orders=listFromApi(d,'orders');$('orderMsg').textContent=orders.length?orders.length+' order(s) found.':'No customer orders yet.';renderOrders();updateDashboard();}catch(e){$('orderMsg').textContent=e.message;}}
 function renderOrders(){
@@ -423,7 +472,7 @@ function makePDF(id){let o=orders.find(x=>x.id===id);if(!o)return;let items=(o.i
 function sendWhatsApp(id){let o=orders.find(x=>x.id===id);if(!o)return;let phone=String(o.phone).replace(/\D/g,'');if(!phone){alert('Customer phone number is missing.');return;}let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.`;window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank');}
 
 let suppliers=[],purchases=[],purchaseRowCounter=0,activeSupplierLedger=null;
-function todayISO(){return new Date().toISOString().slice(0,10);}
+function todayISO(){const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);}
 function productOptions(selected=''){
   return '<option value="">Choose product</option>'+products.map(p=>`<option value="${esc(p.id)}" ${p.id===selected?'selected':''}>${esc(p.name)} (Stock: ${Number(p.quantity)||0})</option>`).join('');
 }
@@ -579,7 +628,13 @@ async function returnPurchaseItem(purchaseId,productId,productName){
 }
 
 function renderBillHistoryShortcut(){/* history is loaded and available below POS in the next update */}
-fetch('/api/me').then(r=>{if(r.ok)showApp();}).catch(()=>{});
+(async function checkLogin(){
+  try{
+    const r=await fetch('/api/me',{cache:'no-store',credentials:'same-origin'});
+    if(r.ok){showApp();}else{$('login').classList.remove('hidden');}
+  }catch(e){$('login').classList.remove('hidden');}
+  finally{document.body.classList.add('auth-ready');}
+})();
 </script>
 </body>
 </html>
