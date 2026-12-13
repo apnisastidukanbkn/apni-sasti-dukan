@@ -629,39 +629,61 @@ export default {
         return json({ error: "Delete purchase returns first" }, 409);
       }
 
-      const items = await env.DB.prepare(
-        "SELECT * FROM purchase_items WHERE purchase_id = ?"
-      ).bind(purchaseId).all();
+      
+if (path === "/api/purchases" && request.method === "DELETE") {
+  const purchaseId = url.searchParams.get("id");
+  if (!purchaseId) return json({ error: "Purchase ID is required" }, 400);
 
-      for (const item of items.results || []) {
-        const product = await getProduct(env.DB, item.product_id);
-        if (!product || number(product.stock) < number(item.quantity)) {
-          return json({
-            error: "Some purchased stock has already been sold or used. Adjust stock first."
-          }, 409);
-        }
-      }
+  const purchase = await env.DB.prepare(
+    "SELECT * FROM purchases WHERE id = ?"
+  ).bind(purchaseId).first();
 
-      const statements = [];
-      for (const item of items.results || []) {
-        statements.push(env.DB.prepare(
-          "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
-        ).bind(number(item.quantity), item.product_id));
-      }
+  if (!purchase) return json({ error: "Purchase not found" }, 404);
 
-      statements.push(env.DB.prepare(
-        "DELETE FROM supplier_payments WHERE purchase_id = ?"
-      ).bind(purchaseId));
-      statements.push(env.DB.prepare(
-        "DELETE FROM purchase_items WHERE purchase_id = ?"
-      ).bind(purchaseId));
-      statements.push(env.DB.prepare(
-        "DELETE FROM purchases WHERE id = ?"
-      ).bind(purchaseId));
+  const returned = await env.DB.prepare(
+    "SELECT COUNT(*) AS total FROM purchase_returns WHERE purchase_id = ?"
+  ).bind(purchaseId).first();
 
-      await env.DB.batch(statements);
-      return json({ ok: true });
+  if (number(returned?.total) > 0) {
+    return json({ error: "Delete purchase returns first" }, 409);
+  }
+
+  const items = await env.DB.prepare(
+    "SELECT * FROM purchase_items WHERE purchase_id = ?"
+  ).bind(purchaseId).all();
+
+  for (const item of items.results || []) {
+    const product = await getProduct(env.DB, item.product_id);
+    if (!product || number(product.quantity) < number(item.quantity)) {
+      return json({
+        error: "Some purchased stock has already been sold or used. Adjust stock first."
+      }, 409);
     }
+  }
+
+  const statements = [];
+
+  for (const item of items.results || []) {
+    statements.push(env.DB.prepare(
+      "UPDATE products SET quantity = COALESCE(quantity, 0) - ? WHERE id = ?"
+    ).bind(number(item.quantity), item.product_id));
+  }
+
+  statements.push(env.DB.prepare(
+    "DELETE FROM supplier_payments WHERE purchase_id = ?"
+  ).bind(purchaseId));
+
+  statements.push(env.DB.prepare(
+    "DELETE FROM purchase_items WHERE purchase_id = ?"
+  ).bind(purchaseId));
+
+  statements.push(env.DB.prepare(
+    "DELETE FROM purchases WHERE id = ?"
+  ).bind(purchaseId));
+
+  await env.DB.batch(statements);
+  return json({ ok: true });
+}
 
     if (path === "/api/suppliers" && request.method === "GET") {
       const suppliers = await env.DB.prepare(
