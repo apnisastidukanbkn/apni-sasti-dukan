@@ -610,26 +610,7 @@ export default {
       await env.DB.batch(statements);
       return json({ ok: true, id: purchaseId, grand_total: grandTotal });
     }
-
-    if (path === "/api/purchases" && request.method === "DELETE") {
-      const purchaseId = url.searchParams.get("id");
-      if (!purchaseId) return json({ error: "Purchase ID is required" }, 400);
-
-      const purchase = await env.DB.prepare(
-        "SELECT * FROM purchases WHERE id = ?"
-      ).bind(purchaseId).first();
-
-      if (!purchase) return json({ error: "Purchase not found" }, 404);
-
-      const returned = await env.DB.prepare(
-        "SELECT COUNT(*) AS total FROM purchase_returns WHERE purchase_id = ?"
-      ).bind(purchaseId).first();
-
-      if (number(returned?.total) > 0) {
-        return json({ error: "Delete purchase returns first" }, 409);
-      }
-
-      
+     
 if (path === "/api/purchases" && request.method === "DELETE") {
   const purchaseId = url.searchParams.get("id");
   if (!purchaseId) return json({ error: "Purchase ID is required" }, 400);
@@ -978,7 +959,7 @@ if (path === "/api/purchases" && request.method === "DELETE") {
 
         const product = await getProduct(env.DB, productId);
         if (!product) return json({ error: "Product not found: " + productId }, 400);
-        if (number(product.stock) < quantity) {
+        if (number(product.quantity) < quantity) {
           return json({ error: "Insufficient stock for " + product.name }, 400);
         }
       }
@@ -990,7 +971,7 @@ if (path === "/api/purchases" && request.method === "DELETE") {
         const quantity = number(item.quantity);
         statements.push(
           env.DB.prepare(
-            "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+            "UPDATE products SET quantity = COALESCE(quantity, 0) - ? WHERE id = ?"
           ).bind(quantity, productId)
         );
       }
