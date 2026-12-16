@@ -209,15 +209,15 @@ export default {
       if (!name) return json({ error: "Product name is required" }, 400);
 
       await env.DB.prepare(`
-        INSERT INTO products (id, name, price, image, category, stock, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO products (id, name, price, image, category, quantity, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
       `).bind(
         productId,
         name,
         number(p.price),
         safeString(p.image, 1000),
         safeString(p.category, 100),
-        number(p.stock),
+        number(p.stock ?? p.quantity),
         now()
       ).run();
 
@@ -231,14 +231,14 @@ export default {
 
       await env.DB.prepare(`
         UPDATE products
-        SET name = ?, price = ?, image = ?, category = ?, stock = ?
+        SET name = ?, price = ?, image = ?, category = ?, quantity = ?
         WHERE id = ?
       `).bind(
         safeString(p.name, 200),
         number(p.price),
         safeString(p.image, 1000),
         safeString(p.category, 100),
-        number(p.stock),
+        number(p.stock ?? p.quantity),
         p.id
       ).run();
 
@@ -253,34 +253,30 @@ export default {
       return json({ ok: true });
     }
 
-    if (path === "/api/settings" && request.method === "GET") {
-      const settings = await env.DB.prepare(
-        "SELECT key, value FROM settings"
-      ).all();
-      const result = {};
-      for (const item of settings.results || []) result[item.key] = item.value;
-      return json(result);
+   if (path === "/api/settings" && request.method === "PUT") {
+  if (!await adminRequired(request, env)) {
+    return json({ error: "Unauthorized" }, 401);
+  }
+
+  const p = await bodyJson(request);
+  const allowed = [
+    "shop_name", "tagline", "phone", "address", "instagram",
+    "google_map", "logo", "currency"
+  ];
+
+  for (const key of allowed) {
+    if (p[key] !== undefined) {
+      await env.DB.prepare(`
+        INSERT INTO website_settings (setting_key, setting_value)
+        VALUES (?, ?)
+        ON CONFLICT(setting_key)
+        DO UPDATE SET setting_value = excluded.setting_value
+      `).bind(key, safeString(p[key], 2000)).run();
     }
+  }
 
-    if (path === "/api/settings" && request.method === "PUT") {
-      if (!await adminRequired(request, env)) return json({ error: "Unauthorized" }, 401);
-      const p = await bodyJson(request);
-      const allowed = [
-        "shop_name", "tagline", "phone", "address", "instagram",
-        "google_map", "logo", "currency"
-      ];
-
-      for (const key of allowed) {
-        if (p[key] !== undefined) {
-          await env.DB.prepare(`
-            INSERT INTO settings (key, value) VALUES (?, ?)
-            ON CONFLICT(key) DO UPDATE SET value = excluded.value
-          `).bind(key, safeString(p[key], 2000)).run();
-        }
-      }
-
-      return json({ ok: true });
-    }
+  return json({ ok: true });
+}
 
     if (!await adminRequired(request, env)) {
       return json({ error: "Unauthorized" }, 401);
@@ -430,7 +426,7 @@ export default {
 
         statements.push(
           env.DB.prepare(
-            "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+            "UPDATE products SET quantity = COALESCE(quantity, 0) - ? WHERE id = ?"
           ).bind(quantity, productId)
         );
       }
@@ -586,7 +582,7 @@ export default {
         ));
 
         statements.push(env.DB.prepare(
-          "UPDATE products SET stock = COALESCE(stock, 0) + ?, price = ? WHERE id = ?"
+          "UPDATE products SET quantity = COALESCE(quantity, 0) + ?, price = ? WHERE id = ?"
         ).bind(quantity, number(item.selling_price, number(product.price)), productId));
       }
 
@@ -848,7 +844,7 @@ if (path === "/api/purchases" && request.method === "DELETE") {
         }
 
         const product = await getProduct(env.DB, productId);
-        if (!product || number(product.stock) < quantity) {
+        if (!product || number(product.quantity) < quantity) {
           return json({ error: "Insufficient stock to return this product" }, 400);
         }
 
@@ -856,7 +852,7 @@ if (path === "/api/purchases" && request.method === "DELETE") {
         totalAmount += lineTotal;
 
         statements.push(env.DB.prepare(
-          "UPDATE products SET stock = COALESCE(stock, 0) - ? WHERE id = ?"
+          "UPDATE products SET quantity = COALESCE(quantity, 0) - ? WHERE id = ?"
         ).bind(quantity, productId));
 
         statements.push(env.DB.prepare(`
@@ -895,7 +891,7 @@ if (path === "/api/purchases" && request.method === "DELETE") {
       const statements = [];
       for (const item of items.results || []) {
         statements.push(env.DB.prepare(
-          "UPDATE products SET stock = COALESCE(stock, 0) + ? WHERE id = ?"
+          "UPDATE products SET quantity = COALESCE(quantity, 0) + ? WHERE id = ?"
         ).bind(number(item.quantity), item.product_id));
       }
 
@@ -909,104 +905,6 @@ if (path === "/api/purchases" && request.method === "DELETE") {
 
       await env.DB.batch(statements);
       return json({ ok: true });
-    }
-
-    if (path === "/api/retail-bills" && request.method === "GET") {
-      await ensureRetailPaymentColumns(env.DB);
-      const bills = await env.DB.prepare(
-        "SELECT * FROM retail_bills ORDER BY created_at DESC"
-      ).all();
-      return json(bills.results || []);
-    }
-
-    if (path === "/api/retail-bills" && request.method === "POST") {
-      await ensureRetailPaymentColumns(env.DB);
-      const p = await bodyJson(request);
-      const items = Array.isArray(p.items) ? p.items : [];
-
-      if (!items.length) return json({ error: "No items in bill" }, 400);
-
-      const paymentMode = String(p.payment_mode || "Cash");
-      const subtotal = number(p.total);
-      const paidAmount = number(p.paid_amount, subtotal);
-      const balanceAmount = Math.max(0, subtotal - paidAmount);
-
-      if (!["Cash", "UPI/Online", "Credit", "Partial"].includes(paymentMode)) {
-        return json({ error: "Invalid payment method" }, 400);
-      }
-
-      if (
-        subtotal <= 0 ||
-        paidAmount < 0 ||
-        paidAmount > subtotal ||
-        ((paymentMode === "Cash" || paymentMode === "UPI/Online") && Math.abs(paidAmount - subtotal) > 0.009) ||
-        (paymentMode === "Credit" && paidAmount !== 0) ||
-        (paymentMode === "Partial" && (paidAmount <= 0 || paidAmount >= subtotal))
-      ) {
-        return json({ error: "Payment amount does not match payment method" }, 400);
-      }
-
-      const billId = id();
-      const billNo = "RB-" + Date.now().toString().slice(-8);
-      const createdAt = now();
-
-      for (const item of items) {
-        const productId = item.product_id || item.id;
-        const quantity = number(item.quantity);
-        if (!productId || quantity <= 0) {
-          return json({ error: "Invalid bill item" }, 400);
-        }
-
-        const product = await getProduct(env.DB, productId);
-        if (!product) return json({ error: "Product not found: " + productId }, 400);
-        if (number(product.quantity) < quantity) {
-          return json({ error: "Insufficient stock for " + product.name }, 400);
-        }
-      }
-
-      const statements = [];
-
-      for (const item of items) {
-        const productId = item.product_id || item.id;
-        const quantity = number(item.quantity);
-        statements.push(
-          env.DB.prepare(
-            "UPDATE products SET quantity = COALESCE(quantity, 0) - ? WHERE id = ?"
-          ).bind(quantity, productId)
-        );
-      }
-
-      statements.push(
-        env.DB.prepare(`
-          INSERT INTO retail_bills
-          (id, bill_no, customer_name, customer_phone, items_json, total,
-           payment_mode, paid_amount, balance_amount, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
-          billId,
-          billNo,
-          safeString(p.customer_name || "Walk-in Customer", 200),
-          safeString(p.customer_phone, 30),
-          JSON.stringify(items),
-          subtotal,
-          paymentMode,
-          paidAmount,
-          balanceAmount,
-          createdAt
-        )
-      );
-
-      await env.DB.batch(statements);
-
-      return json({
-        ok: true,
-        id: billId,
-        bill_no: billNo,
-        total: subtotal,
-        payment_mode: paymentMode,
-        paid_amount: paidAmount,
-        balance_amount: balanceAmount
-      });
     }
 
     return json({ error: "Not found" }, 404);
