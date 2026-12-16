@@ -406,9 +406,50 @@ async function saveSettings(){
 }
 async function login(){try{let r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});let d=await r.json();$('loginmsg').textContent=d.error||'';if(r.ok){sessionStorage.setItem('asd_admin_session','1');showApp();startSessionGuard();}}catch(e){$('loginmsg').textContent='Login failed. Try again.';}}
 let lastAdminActivity=Date.now(),sessionGuardTimer=null,sessionRefreshTimer=null;
-function markAdminActivity(){lastAdminActivity=Date.now();}
-function startSessionGuard(){['click','keydown','mousemove','scroll','touchstart'].forEach(ev=>document.addEventListener(ev,markAdminActivity,{passive:true}));if(sessionGuardTimer)clearInterval(sessionGuardTimer);if(sessionRefreshTimer)clearInterval(sessionRefreshTimer);sessionGuardTimer=setInterval(()=>{if(Date.now()-lastAdminActivity>=60*60*1000){logout(true);}},15000);sessionRefreshTimer=setInterval(async()=>{if(Date.now()-lastAdminActivity>=60*60*1000)return;try{let r=await fetch('/api/session',{method:'POST',credentials:'same-origin'});if(r.status===401)logout(true);}catch{}},5*60*1000);}
+let lastSessionRefresh=Date.now();
 
+async function refreshAdminSession(){
+  if(Date.now()-lastAdminActivity>=60*60*1000){
+    logout(true);
+    return;
+  }
+
+  if(Date.now()-lastSessionRefresh<5*60*1000)return;
+
+  lastSessionRefresh=Date.now();
+
+  try{
+    let r=await fetch('/api/session',{
+      method:'POST',
+      credentials:'same-origin'
+    });
+
+    if(r.status===401)logout(true);
+  }catch{}
+}
+
+function markAdminActivity(){
+  lastAdminActivity=Date.now();
+  refreshAdminSession();
+}
+
+function startSessionGuard(){
+  ['click','keydown','mousemove','scroll','touchstart'].forEach(ev=>{
+    document.addEventListener(ev,markAdminActivity,{passive:true});
+  });
+
+  if(sessionGuardTimer)clearInterval(sessionGuardTimer);
+  if(sessionRefreshTimer)clearInterval(sessionRefreshTimer);
+
+  lastAdminActivity=Date.now();
+  lastSessionRefresh=Date.now();
+
+  sessionGuardTimer=setInterval(()=>{
+    if(Date.now()-lastAdminActivity>=60*60*1000){
+      logout(true);
+    }
+  },15000);
+}
 function showApp(){$('login').classList.add('hidden');$('app').classList.remove('hidden');load();loadOrders();loadSettings();loadRetailBills();loadPrinterSettings();$('purchaseDate').value=todayISO();showPage('dashboard');}
 async function logout(expired=false){try{await fetch('/api/logout',{method:'POST',credentials:'same-origin'});}catch{}sessionStorage.removeItem('asd_admin_session');if(expired)alert('1 hour inactivity: please login again.');location.reload();}
 async function load(){
