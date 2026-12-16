@@ -404,7 +404,36 @@ async function saveSettings(){
     $('settingsMsg').textContent=e.message||'Could not save settings.';
   }
 }
-async function login(){try{let r=await fetch('/api/login',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({username:$('username').value.trim(),password:$('password').value})});let d=await r.json();$('loginmsg').textContent=d.error||'';if(r.ok){sessionStorage.setItem('asd_admin_session','1');showApp();startSessionGuard();}}catch(e){$('loginmsg').textContent='Login failed. Try again.';}}
+
+async function login(){
+  try{
+    let r=await fetch('/api/login',{
+      method:'POST',
+      headers:{'content-type':'application/json'},
+      credentials:'same-origin',
+      body:JSON.stringify({
+        username:$('username').value.trim(),
+        password:$('password').value
+      })
+    });
+
+    let d=await r.json();
+
+    if(!r.ok){
+      $('loginmsg').textContent=d.error||'Login failed';
+      return;
+    }
+
+    sessionStorage.setItem('asd_admin_session','1');
+    $('loginmsg').textContent='';
+    showApp();
+    startSessionGuard();
+
+  }catch(e){
+    console.error('LOGIN ERROR:',e);
+    $('loginmsg').textContent='Error: '+e.message;
+  }
+}
 let lastAdminActivity=Date.now(),sessionGuardTimer=null,sessionRefreshTimer=null;
 let lastSessionRefresh=Date.now();
 
