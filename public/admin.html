@@ -405,6 +405,7 @@ async function saveSettings(){
   }
 }
 
+
 async function login(){
   try{
     let r=await fetch('/api/login',{
@@ -417,7 +418,15 @@ async function login(){
       })
     });
 
-    let d=await r.json();
+    let raw=await r.text();
+    let d;
+
+    try{
+      d=JSON.parse(raw);
+    }catch(e){
+      $('loginmsg').textContent='Server response: '+raw.slice(0,200);
+      return;
+    }
 
     if(!r.ok){
       $('loginmsg').textContent=d.error||'Login failed';
@@ -430,10 +439,10 @@ async function login(){
     startSessionGuard();
 
   }catch(e){
-    console.error('LOGIN ERROR:',e);
     $('loginmsg').textContent='Error: '+e.message;
   }
 }
+
 let lastAdminActivity=Date.now(),sessionGuardTimer=null,sessionRefreshTimer=null;
 let lastSessionRefresh=Date.now();
 
