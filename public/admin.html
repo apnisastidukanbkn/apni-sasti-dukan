@@ -407,9 +407,11 @@ async function saveSettings(){
 
 
 async function login(){
+  const msg=$('loginmsg');
+  msg.textContent='Checking login...';
+
   try{
-    let r=await fetch('/api/login',{
-      console.log('LOGIN STATUS:',r.status);
+    const r=await fetch('/api/login',{
       method:'POST',
       headers:{'content-type':'application/json'},
       credentials:'same-origin',
@@ -419,30 +421,28 @@ async function login(){
       })
     });
 
-    let raw=await r.text();
-  $('loginmsg').textContent='HTTP '+r.status+' | '+raw.slice(0,200);
-return;
+    const raw=await r.text();
     let d;
 
     try{
       d=JSON.parse(raw);
     }catch(e){
-      $('loginmsg').textContent='Server response: '+raw.slice(0,200);
+      msg.textContent='Server response: '+raw.slice(0,200);
       return;
     }
 
     if(!r.ok){
-      $('loginmsg').textContent=d.error||'Login failed';
+      msg.textContent=d.error||'Login failed';
       return;
     }
 
     sessionStorage.setItem('asd_admin_session','1');
-    $('loginmsg').textContent='';
+    msg.textContent='';
     showApp();
     startSessionGuard();
 
   }catch(e){
-    $('loginmsg').textContent='Error: '+e.message;
+    msg.textContent='Error: '+e.message;
   }
 }
 
