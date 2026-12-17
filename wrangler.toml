@@ -1,4 +1,4 @@
-name = "apni-sasti-dukan"
+name = "shop"
 main = "src/worker.js"
 compatibility_date = "2026-12-08"
 
