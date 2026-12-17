@@ -409,6 +409,7 @@ async function saveSettings(){
 async function login(){
   try{
     let r=await fetch('/api/login',{
+      console.log('LOGIN STATUS:',r.status);
       method:'POST',
       headers:{'content-type':'application/json'},
       credentials:'same-origin',
@@ -419,6 +420,8 @@ async function login(){
     });
 
     let raw=await r.text();
+  $('loginmsg').textContent='HTTP '+r.status+' | '+raw.slice(0,200);
+return;
     let d;
 
     try{
