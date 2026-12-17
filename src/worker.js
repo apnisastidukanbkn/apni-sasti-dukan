@@ -63,7 +63,7 @@ function sessionCookie(payload, sig) {
 
 async function makeSession(user, env) {
   const payload = b64(enc.encode(JSON.stringify({
-    uid: user.id,
+    uid: user.id || user.uid,
     username: user.username,
     role: user.role,
     exp: Date.now() + 60 * 60 * 1000
