@@ -97,7 +97,7 @@ async function hashPassword(password, saltText) {
   const bits = await crypto.subtle.deriveBits({
     name: "PBKDF2",
     salt,
-    iterations: 150000,
+    iterations: 100000,
     hash: "SHA-256"
   }, key, 256);
 
