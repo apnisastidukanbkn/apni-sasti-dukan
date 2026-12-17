@@ -1520,13 +1520,13 @@ export default {
 
       return json({ error: "Not found." }, 404);
 
-    } catch (e) {
-      return json({
-        error: "Server error. Please check Worker logs.",
-        detail: String(e?.message || e).slice(0,300)
-      }, 500);
-    }
-  }
+   } catch (e) {
+  console.error("WORKER ERROR:", e);
+
+  return json({
+    error: "Server error: " + String(e?.message || e).slice(0,300)
+  }, 500);
+}
 };
 
 // PUBLIC CUSTOMER ORDER HANDLER
