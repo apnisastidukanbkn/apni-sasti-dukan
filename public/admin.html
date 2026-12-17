@@ -432,7 +432,7 @@ async function login(){
     }
 
     if(!r.ok){
-      msg.textContent=d.error||'Login failed';
+      msg.textContent=d.error+(d.detail ? ' | '+d.detail : '')||'Login failed';
       return;
     }
 
