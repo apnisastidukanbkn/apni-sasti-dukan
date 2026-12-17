@@ -231,6 +231,12 @@ export default {
 
         const username = String(body.username || "admin").trim();
         const password = String(body.password || "");
+        console.log("LOGIN DEBUG:", {
+  username,
+  hasPassword: !!password,
+  hasAdminPassword: !!env.ADMIN_PASSWORD,
+  hasAdminUsername: !!env.ADMIN_USERNAME
+});
         if (!password || password.length > 200) {
           return json({ error: "Enter User ID and password." }, 400);
         }
