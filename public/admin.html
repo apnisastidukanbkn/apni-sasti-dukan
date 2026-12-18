@@ -543,7 +543,7 @@ async function createRetailBill(){
  if(paid_amount<0||paid_amount>total){$('billingMsg').textContent='Received amount cannot be more than bill total.';return;}
  const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
  try{
-  const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),payment_mode,paid_amount,items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};
+  const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),payment_mode,total:Number(total),paid_amount,items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};
   const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');
   d.id=d.id||d.bill_id;d.payment_mode=d.payment_mode||payment_mode;d.paid_amount=d.paid_amount??paid_amount;d.balance_amount=d.balance_amount??Math.max(0,total-paid_amount);d.subtotal=d.subtotal??total;
