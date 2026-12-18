@@ -1437,6 +1437,7 @@ if (path === "/api/retail-bills" && req.method === "GET") {
   const product = await env.DB.prepare(
     "SELECT id,name,price FROM products WHERE id=?"
   ).bind(item.id).first();
+  console.log("RETAIL PRODUCT DATA:", JSON.stringify(product));
 
   if (!product) {
     return json({ error: "A product in this bill was not found." }, 400);
