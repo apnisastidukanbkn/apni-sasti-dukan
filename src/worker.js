@@ -1386,21 +1386,20 @@ export default {
       }
 
       // RETAIL BILL HISTORY
-      if (path === "/api/retail-bills" && req.method === "GET") {
-        await ensureRetailBillPaymentColumns(env.DB);
+if (path === "/api/retail-bills" && req.method === "GET") {
+  await ensureRetailBillPaymentColumns(env.DB);
 
-        const { results = [] } = await env.DB.prepare(
-          "SELECT * FROM retail_bills ORDER BY created_at DESC LIMIT 200"
-        ).all();
+  const { results = [] } = await env.DB.prepare(
+    "SELECT * FROM retail_bills ORDER BY created_at DESC LIMIT 200"
+  ).all();
 
-        return json({
-          bills: results.map(b => ({
-            ...b,
-            items: JSON.parse(b.items_json || "[]")
-          }))
-        });
-      }
-
+  return json({
+    bills: results.map(b => ({
+      ...b,
+      items: JSON.parse(b.items_json || "[]")
+    }))
+  });
+}
       // CREATE RETAIL BILL
       if (path === "/api/retail-bills" && req.method === "POST") {
         await ensureRetailBillPaymentColumns(env.DB);
@@ -1428,21 +1427,30 @@ export default {
         const cleanItems = [];
 
         for (const item of items) {
-          const qty = Number(item.quantity);
-          if (!requireText(item.id, 100) ||
-              !Number.isInteger(qty) || qty < 1) {
-            return json({ error: "Invalid bill item." }, 400);
-          }
+  const qty = Number(item.quantity);
 
-          quantities.set(item.id, (quantities.get(item.id) || 0) + qty);
-          cleanItems.push({
-            id: item.id,
-            name: String(item.name || "").slice(0,200),
-            price: Number(item.price) || 0,
-            quantity: qty
-          });
-        }
+  if (!requireText(item.id, 100) ||
+      !Number.isInteger(qty) || qty < 1) {
+    return json({ error: "Invalid bill item." }, 400);
+  }
 
+  const product = await env.DB.prepare(
+    "SELECT id,name,price FROM products WHERE id=?"
+  ).bind(item.id).first();
+
+  if (!product) {
+    return json({ error: "A product in this bill was not found." }, 400);
+  }
+
+  quantities.set(item.id, (quantities.get(item.id) || 0) + qty);
+
+  cleanItems.push({
+    id: product.id,
+    name: String(product.name || "").slice(0,200),
+    price: Number(product.price) || 0,
+    quantity: qty
+  });
+}
         const billId = crypto.randomUUID();
         const billNo = "BILL-" + Date.now();
         const deducted = [];
@@ -1486,18 +1494,21 @@ export default {
           }
           return json({ error: e.message || "Bill could not be saved." }, 409);
         }
-
-        return json({
-          ok: true,
-          id: billId,
-          bill_no: billNo,
-          customer_phone: String(p.customer_phone || "").slice(0,30),
-          total,
-          payment_mode: paymentMode,
-          paid_amount: paid,
-          balance_amount: Math.max(0, total - paid)
-        });
-      }
+return json({
+  ok: true,
+  id: billId,
+  bill_no: billNo,
+  bill_number: billNo,
+  customer_name: String(p.customer_name || "Walk-in Customer").slice(0,150),
+  customer_phone: String(p.customer_phone || "").slice(0,30),
+  items: cleanItems,
+  total,
+  subtotal: total,
+  created_at: Date.now(),
+  payment_mode: paymentMode,
+  paid_amount: paid,
+  balance_amount: Math.max(0, total - paid)
+});
 
       // DELETE RETAIL BILL AND RESTORE STOCK
       if (path === "/api/retail-bills" && req.method === "DELETE") {
