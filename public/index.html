@@ -47,6 +47,99 @@ label{font-size:14px;font-weight:bold}
 .notice{background:#fff5e9;border:1px solid #f0d1ae;padding:12px;border-radius:8px;line-height:1.6}
 .total{font-size:20px;font-weight:bold;color:#d35400}
 .foot{text-align:center;padding:25px;color:#666}
+  
+/* NEW PROFESSIONAL HOMEPAGE DESIGN */
+body{
+  background:#fffaf5;
+  color:#292929;
+  font-family:Arial,sans-serif;
+}
+.head{
+  background:#fff;
+  padding:20px 16px;
+  border-bottom:1px solid #f0dfd2;
+  box-shadow:0 3px 14px #00000008;
+}
+.head h1{
+  font-size:32px;
+  font-weight:800;
+  letter-spacing:-.5px;
+}
+.wrap{
+  max-width:1200px;
+  margin:30px auto;
+}
+#productsHeading{
+  font-size:27px;
+  margin-bottom:12px;
+}
+.categories{
+  padding:15px 0 22px;
+}
+.categories button{
+  transition:.2s;
+  font-weight:600;
+}
+.categories button:hover{
+  border-color:#d35400;
+  color:#d35400;
+}
+.grid{
+  grid-template-columns:repeat(auto-fit,minmax(220px,1fr));
+  gap:22px;
+}
+.card{
+  border:1px solid #f0e7df;
+  border-radius:16px;
+  padding:16px;
+  box-shadow:0 5px 18px #6b3b1c0b;
+  transition:transform .2s,box-shadow .2s;
+}
+.card:hover{
+  transform:translateY(-5px);
+  box-shadow:0 10px 25px #6b3b1c18;
+}
+.card img{
+  height:205px;
+  object-fit:contain;
+  border-radius:12px;
+  background:#fff;
+}
+.card h3{
+  font-size:18px;
+  line-height:1.4;
+  margin:14px 0;
+}
+.price{
+  font-size:21px;
+  margin:12px 0;
+}
+.card button,.primary{
+  border-radius:9px;
+  font-weight:600;
+  padding:12px;
+  transition:.2s;
+}
+.card button:hover,.primary:hover{
+  background:#ad4500;
+}
+.card .buy{
+  background:#333;
+}
+.card .buy:hover{
+  background:#111;
+}
+.panel{
+  border-radius:15px;
+  padding:22px;
+  box-shadow:0 5px 20px #0000000a;
+}
+.foot{
+  background:#292929;
+  color:#fff;
+  margin-top:45px;
+  line-height:1.8;
+}
 @media(max-width:600px){
 .formgrid{grid-template-columns:1fr}
 .full{grid-column:auto}
@@ -62,7 +155,9 @@ label{font-size:14px;font-weight:bold}
 <header class="head">
 <div class="topbar" style="max-width:1100px;margin:auto">
 <div>
-<h1 onclick="backToShop()" title="Go to Homepage" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();backToShop()}">Apni Sasti Dukan</h1>
+<h1 onclick="backToShop()" title="Go to Homepage" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();backToShop()}" style="margin:0">
+  <img src="/apni-sasti-dukan-logo.png" alt="Apni Sasti Dukan Logo" style="width:190px;height:auto;max-height:90px;object-fit:contain;vertical-align:middle">
+</h1>
 <p id="tagline">Affordable products for everyday needs</p>
 </div>
 <div>
