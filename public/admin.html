@@ -547,6 +547,7 @@ async function createRetailBill(){
   const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');
   d.id=d.id||d.bill_id;d.payment_mode=d.payment_mode||payment_mode;d.paid_amount=d.paid_amount??paid_amount;d.balance_amount=d.balance_amount??Math.max(0,total-paid_amount);d.subtotal=d.subtotal??total;
+  console.log("RETAIL BILL RESPONSE:", d);
   window.lastSavedRetailBill=d;
   $('billingMsg').innerHTML='Bill saved successfully. '+(d.customer_phone?'<button class="green" onclick="sendRetailBillWhatsAppById(\''+esc(d.id)+'\')">Send Bill on WhatsApp</button>':'Customer mobile number not entered; add number to send WhatsApp bill from Bill History.');
   printRetailBill(d);billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';renderBillCart();await load();await loadRetailBills();
