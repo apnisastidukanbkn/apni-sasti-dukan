@@ -1491,6 +1491,7 @@ export default {
           ok: true,
           id: billId,
           bill_no: billNo,
+          customer_phone: String(p.customer_phone || "").slice(0,30),
           total,
           payment_mode: paymentMode,
           paid_amount: paid,
