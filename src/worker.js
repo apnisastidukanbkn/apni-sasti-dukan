@@ -1462,7 +1462,7 @@ export default {
 
           await env.DB.prepare(`
             INSERT INTO retail_bills
-            (id,bill_number,customer_name,customer_phone,items_json,total,
+            (id,bill_number,customer_name,customer_phone,items_json,subtotal,
              created_at,payment_mode,paid_amount,balance_amount,payment_recorded)
             VALUES (?,?,?,?,?,?,?,?,?,?,1)
           `).bind(
