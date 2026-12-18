@@ -1386,7 +1386,7 @@ export default {
       }
 
       // RETAIL BILL HISTORY
-if (path === "/api/retail-bills" && req.method === "GET") {
+      if (path === "/api/retail-bills" && req.method === "GET") {
   await ensureRetailBillPaymentColumns(env.DB);
 
   const { results = [] } = await env.DB.prepare(
@@ -1424,9 +1424,9 @@ if (path === "/api/retail-bills" && req.method === "GET") {
         }
 
         const quantities = new Map();
-        const cleanItems = [];
+const cleanItems = [];
 
-        for (const item of items) {
+for (const item of items) {
   const qty = Number(item.quantity);
 
   if (!requireText(item.id, 100) ||
@@ -1437,7 +1437,6 @@ if (path === "/api/retail-bills" && req.method === "GET") {
   const product = await env.DB.prepare(
     "SELECT id,name,price FROM products WHERE id=?"
   ).bind(item.id).first();
-  console.log("RETAIL PRODUCT DATA:", JSON.stringify(product));
 
   if (!product) {
     return json({ error: "A product in this bill was not found." }, 400);
@@ -1510,7 +1509,7 @@ return json({
   paid_amount: paid,
   balance_amount: Math.max(0, total - paid)
 });
-
+}
       // DELETE RETAIL BILL AND RESTORE STOCK
       if (path === "/api/retail-bills" && req.method === "DELETE") {
         const id = url.searchParams.get("id");
