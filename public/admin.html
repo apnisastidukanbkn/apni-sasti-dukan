@@ -593,7 +593,45 @@ async function updateOrderStatus(id,status){if(status==='Cancelled'&&!confirm('C
 async function deleteOnlineOrder(id){if(!confirm('Is order ko permanently delete karna hai? Stock deduction hua tha to stock wapas add hoga.'))return;try{const r=await fetch('/api/orders?id='+encodeURIComponent(id),{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Order delete nahi hua.');alert(d.message||'Order deleted.');await Promise.all([loadOrders(),load()]);}catch(e){alert(e.message);}}
 async function deleteRetailBill(id){if(!confirm('Is retail bill ko delete karna hai? Is bill ke products ka stock wapas add hoga.'))return;try{const r=await fetch('/api/retail-bills?id='+encodeURIComponent(id),{method:'DELETE'});const d=await r.json();if(!r.ok)throw Error(d.error||'Bill delete nahi hua.');alert(d.message||'Retail bill deleted.');await Promise.all([loadRetailBills(),load()]);}catch(e){alert(e.message);}}
 function makePDF(id){let o=orders.find(x=>x.id===id);if(!o)return;let items=(o.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td>${Number(i.quantity)}</td><td>₹${Number(i.price).toLocaleString('en-IN')}</td><td>₹${(Number(i.quantity)*Number(i.price)).toLocaleString('en-IN')}</td></tr>`).join('');$('printArea').className='a4';$('printArea').innerHTML=`<div style="font-family:Arial;color:#222"><h1>Apni Sasti Dukan</h1><h2>Customer Order</h2><p><b>Order ID:</b> ${esc(o.id)}</p><p><b>Date:</b> ${new Date(o.created_at).toLocaleString()}</p><hr><h3>Customer Details</h3><p><b>Name:</b> ${esc(o.customer_name)}</p><p><b>Phone:</b> ${esc(o.phone)}</p><p><b>Email:</b> ${esc(o.email||'Not provided')}</p><h3>Delivery Address</h3><p>${esc(o.address)}, ${esc(o.area||'')}</p><p>${esc(o.city)}, ${esc(o.state)} - ${esc(o.pincode)}</p><p><b>Landmark:</b> ${esc(o.landmark||'Not provided')}</p><p><b>Delivery:</b> ${o.delivery_location==='bikaner'?'Bikaner Local':'Outside Bikaner'}</p><p><b>Status:</b> ${esc(o.status)}</p><h3>Order Items</h3><table><tr><th>Product</th><th>Qty</th><th>Price</th><th>Amount</th></tr>${items}</table><h2>Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN')}</h2><p>Courier charges will be paid separately by the customer.</p><p>Payment will be coordinated through WhatsApp.</p></div>`;$('printArea').style.display='block';window.print();$('printArea').style.display='none';}
-function sendWhatsApp(id){let o=orders.find(x=>x.id===id);if(!o)return;let phone=String(o.phone).replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer phone number is missing.');return;}let address=$('settingAddress')?.value||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner',instagram=$('settingInstagram')?.value||'',map=$('settingMap')?.value||'';let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan. Your Order ID is ${o.id}. Your order subtotal is ₹${o.subtotal}. Courier charges are extra and payable by you. Please contact us for payment details.\n\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nShop Address: ${address}${map?'\nGoogle Maps: '+map:''}${instagram?'\nInstagram: '+instagram:''}`;window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener');}
+
+function sendWhatsApp(id){
+  let o=orders.find(x=>x.id===id);
+  if(!o)return;
+
+  let phone=String(o.phone||'').replace(/\D/g,'');
+  if(phone.length===10)phone='91'+phone;
+  if(phone.length<11){
+    alert('Customer phone number is missing.');
+    return;
+  }
+
+  let address=$('settingAddress')?.value||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner';
+  let instagram=$('settingInstagram')?.value||'';
+  let map=$('settingMap')?.value||'';
+
+  let lines=(o.items||[]).map(i=>
+    '• '+i.name+' × '+i.quantity+' = ₹'+
+    (Number(i.price)*Number(i.quantity)).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})
+  ).join('\n');
+
+  let message=`Hello ${o.customer_name}, thank you for ordering from Apni Sasti Dukan!
+
+Order ID: ${o.id}
+
+Order Items:
+${lines}
+
+Subtotal: ₹${Number(o.subtotal).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+Courier charges are extra and payable by you.
+Please contact us for payment details.
+
+Website: https://shop.apnisastidukanbkn.workers.dev/
+Shop Address: ${address}${map?'\nGoogle Maps: '+map:''}${instagram?'\nInstagram: '+instagram:''}
+
+Thank you! Visit Again!`;
+
+  window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message),'_blank','noopener');
+}
 async function loadUsers(){let box=$('usersList');if(!box)return;box.textContent='Loading...';try{let r=await fetch('/api/users');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load users');box.innerHTML=(d.users||[]).map(u=>`<div class="order"><b>${esc(u.username)}</b> — ${esc(u.role)} — ${u.active?'Active':'Disabled'}<div class="actions"><button class="light-btn" onclick="toggleUser('${esc(u.id)}',${u.active?0:1})">${u.active?'Disable':'Enable'}</button><button class="dark" onclick="editUserAccess('${esc(u.id)}','${esc(u.role)}',${encodeURIComponent(JSON.stringify(u.permissions||{}))})">Permissions</button><button class="dark" onclick="resetUserPassword('${esc(u.id)}')">Reset Password</button></div></div>`).join('')||'No staff users yet.';}catch(e){box.textContent=e.message;}}
 async function createUser(){let username=$('newUserName').value.trim(),password=$('newUserPassword').value,role=$('newUserRole').value,preset=$('newUserAccess').value,permissions={};if(preset==='basic')permissions={billing:{view:true,add:true},orders:{view:true,edit:true},products:{view:true},dashboard:{view:true}};else if(preset==='manager')permissions={billing:{view:true,add:true,edit:true,delete:true},orders:{view:true,add:true,edit:true,delete:true},products:{view:true,add:true,edit:true,delete:true},purchases:{view:true,add:true,edit:true,delete:true},suppliers:{view:true,add:true,edit:true,delete:true},settings:{view:true},dashboard:{view:true}};else{try{permissions=JSON.parse($('newUserPermissions').value||'{}')}catch{$('usersMsg').textContent='Custom permissions JSON is invalid.';return;}}try{let r=await fetch('/api/users',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({username,password,role,permissions})});let d=await r.json();if(!r.ok)throw Error(d.error||'Could not create user');$('usersMsg').textContent='User created successfully.';$('newUserName').value='';$('newUserPassword').value='';await loadUsers();}catch(e){$('usersMsg').textContent=e.message;}}
 async function editUserAccess(id,role,permissionText){let nextRole=prompt('Role (Manager / Employee / Other):',role);if(nextRole===null)return;let raw=prompt('Permissions JSON. Set true/false for view/add/edit/delete.',decodeURIComponent(permissionText));if(raw===null)return;let permissions;try{permissions=JSON.parse(raw)}catch{$('usersMsg').textContent='Invalid permissions JSON.';return;}try{let r=await fetch('/api/users',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,role:nextRole,permissions})});let d=await r.json();if(!r.ok)throw Error(d.error||'Permission update failed');loadUsers();}catch(e){alert(e.message);}}
