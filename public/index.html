@@ -186,6 +186,46 @@ body{
     justify-content: center;
   }
 }
+  .hero-banner {
+  background: linear-gradient(120deg, #d35400, #f07824);
+  color: #fff;
+  padding: 42px 24px;
+  margin: 22px auto;
+  max-width: 1200px;
+  border-radius: 18px;
+  text-align: center;
+  box-shadow: 0 5px 18px rgba(0,0,0,0.12);
+}
+
+.hero-content h2 {
+  font-size: 32px;
+  margin: 0 0 12px;
+}
+
+.hero-content p {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+
+.hero-content span {
+  font-size: 14px;
+  opacity: 0.95;
+}
+
+@media(max-width:600px) {
+  .hero-banner {
+    padding: 30px 16px;
+    margin: 16px 10px;
+  }
+
+  .hero-content h2 {
+    font-size: 24px;
+  }
+
+  .hero-content p {
+    font-size: 15px;
+  }
+}
 </style>
 </head>
 <body>
@@ -205,7 +245,13 @@ body{
 </div>
 </div>
 </header>
-
+<section class="hero-banner">
+  <div class="hero-content">
+    <h2>Welcome to Apni Sasti Dukan!</h2>
+    <p>Shop Smart, Save More – Everyday Products at Affordable Prices.</p>
+    <span>Quality Products • Best Prices • Everyday Needs</span>
+  </div>
+</section>
 <main class="wrap">
 
 <section id="shop">
