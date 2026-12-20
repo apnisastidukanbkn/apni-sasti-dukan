@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://shop.apnisastidukanbkn.workers.dev/sitemap.xml
