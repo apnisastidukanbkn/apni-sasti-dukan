@@ -368,7 +368,7 @@ function updateDashboard(){
  renderStock();
 }
 function renderStock(){
- if(!$('stockTable'))
+ if($('stockTable'))
  $('stockTable').innerHTML=products.map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.category||'-')}</td><td>${Number(p.quantity)||0}</td><td>₹${esc(p.price||'')}</td><td>${Number(p.quantity)<=0?'<span class="out">Out of stock</span>':Number(p.quantity)<=5?'<span style="color:#b36b00">Low stock</span>':'<span class="stock">In stock</span>'}</td></tr>`).join('')||'<tr><td colspan="5">No products found.</td></tr>';
 }
 
