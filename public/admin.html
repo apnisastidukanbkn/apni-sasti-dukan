@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#d35400">
 <title>Apni Sasti Dukan - Admin</title>
 <style>
 :root{--orange:#d35400;--orange2:#f07824;--ink:#202735;--muted:#77808d;--bg:#f4f6fa;--line:#e8ebf0;--white:#fff}
@@ -67,6 +69,16 @@ body:not(.auth-ready)::before{content:"Checking login...";position:fixed;inset:0
   #printArea.a4 th,#printArea.a4 td{border:1px solid #aaa;padding:7px}
 }
 </style>
+<script>
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("/service-worker.js")
+      .catch(error => {
+        console.error("Service Worker registration failed:", error);
+      });
+  });
+}
+</script>
 </head>
 <body>
 <section id="login">
