@@ -1,0 +1,18 @@
+{
+  "name": "Apni Sasti Dukan Admin",
+  "short_name": "ASD Admin",
+  "description": "Apni Sasti Dukan Offline Billing and Stock Management",
+  "start_url": "/admin.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f4f6fa",
+  "theme_color": "#d35400",
+  "icons": [
+    {
+      "src": "/apni-sasti-dukan-logo.png",
+      "sizes": "any",
+      "type": "image/png"
+    }
+  ]
+}
