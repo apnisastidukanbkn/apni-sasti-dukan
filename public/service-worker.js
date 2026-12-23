@@ -1,14 +1,27 @@
-const CACHE_NAME = "asd-admin-v1";
+
+const CACHE_NAME = "asd-admin-v2";
 
 const APP_FILES = [
   "/admin.html",
+  "/admin",
   "/manifest.json",
   "/apni-sasti-dukan-logo.png"
 ];
 
 self.addEventListener("install", event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES))
+    caches.open(CACHE_NAME).then(async cache => {
+      for (const file of APP_FILES) {
+        try {
+          const response = await fetch(file);
+          if (response.ok) {
+            await cache.put(file, response);
+          }
+        } catch (error) {
+          console.log("Cache file skipped:", file);
+        }
+      }
+    })
   );
 
   self.skipWaiting();
@@ -36,31 +49,34 @@ self.addEventListener("fetch", event => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
 
-  event.respondWith(
-    fetch(request)
-      .then(response => {
-        if (response.ok && response.type === "basic") {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then(cache =>
-            cache.put(request, copy)
-          );
-        }
+  if (request.mode === "navigate") {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then(cache =>
+              cache.put(request, copy)
+            );
+          }
+          return response;
+        })
+        .catch(async () => {
+          const cached = await caches.match(request);
+          if (cached) return cached;
 
-        return response;
-      })
-      .catch(async () => {
-        const cached = await caches.match(request);
-
-        if (cached) return cached;
-
-        if (request.mode === "navigate") {
           return caches.match("/admin.html");
-        }
+        })
+    );
+    return;
+  }
 
-        return new Response("Offline: This file is not available.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain" }
+  event.respondWith(
+    fetch(request).catch(async () => {
+      return await caches.match(request) ||
+        new Response("Offline: File not available.", {
+          status: 503
         });
-      })
+    })
   );
 });
