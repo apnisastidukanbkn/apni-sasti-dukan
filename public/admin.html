@@ -861,7 +861,102 @@ async function returnPurchaseItem(purchaseId,productId,productName){
   }catch(e){alert(e.message);}
 }
 
-async function editRetailBill(id){const b=retailBills.find(x=>String(x.id)===String(id));if(!b)return;const customer_name=prompt('Customer name:',b.customer_name||'Walk-in Customer');if(customer_name===null)return;const customer_phone=prompt('Customer mobile:',b.customer_phone||'');if(customer_phone===null)return;const payment_mode=prompt('Payment mode (Cash / UPI-Online / Credit / Partial):',b.payment_mode||'Cash');if(payment_mode===null)return;const paid_amount=prompt('Amount received:',String(b.paid_amount||0));if(paid_amount===null)return;try{const r=await fetch('/api/retail-bills',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,customer_name,customer_phone,payment_mode,paid_amount:Number(paid_amount)})});const d=await r.json();if(!r.ok)throw Error(d.error||'Bill update failed');alert(d.message||'Bill updated');await loadRetailBills();}catch(e){alert(e.message);}}
+
+async function editRetailBill(id) {
+  const b = retailBills.find(x => String(x.id) === String(id));
+  if (!b) return;
+
+  const customer_name = prompt(
+    'Customer name:',
+    b.customer_name || 'Walk-in Customer'
+  );
+  if (customer_name === null) return;
+
+  const customer_phone = prompt(
+    'Customer mobile:',
+    b.customer_phone || ''
+  );
+  if (customer_phone === null) return;
+
+  const remaining = Math.max(
+    0,
+    Number(b.subtotal || 0) - Number(b.paid_amount || 0)
+  );
+
+  if (remaining <= 0) {
+    alert('This bill is already fully paid.');
+    return;
+  }
+
+  const payment_mode = prompt(
+    'Payment mode:\n1. Cash\n2. UPI-Online\n3. Credit\n4. Partial',
+    'Cash'
+  );
+  if (payment_mode === null) return;
+
+  const mode = payment_mode.trim().toLowerCase();
+  const modes = {
+    '1': 'Cash',
+    '2': 'UPI-Online',
+    '3': 'Credit',
+    '4': 'Partial',
+    'cash': 'Cash',
+    'upi-online': 'UPI-Online',
+    'credit': 'Credit',
+    'partial': 'Partial'
+  };
+
+  const selectedMode = modes[mode];
+
+  if (!selectedMode) {
+    alert('Invalid payment mode.');
+    return;
+  }
+
+  let newPayment = 0;
+
+  if (selectedMode !== 'Credit') {
+    const amount = prompt(
+      'Amount received (Remaining: ₹' + remaining + '):',
+      String(remaining)
+    );
+
+    if (amount === null) return;
+
+    newPayment = Number(amount);
+
+    if (!Number.isFinite(newPayment) || newPayment <= 0 || newPayment > remaining) {
+      alert('Please enter a valid amount up to ₹' + remaining);
+      return;
+    }
+  }
+
+  const newPaid = Number(b.paid_amount || 0) + newPayment;
+
+  try {
+    const r = await fetch('/api/retail-bills', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        id,
+        customer_name,
+        customer_phone,
+        payment_mode: selectedMode,
+        paid_amount: newPaid
+      })
+    });
+
+    const d = await r.json();
+
+    if (!r.ok) throw Error(d.error || 'Bill update failed');
+
+    alert(d.message || 'Payment updated successfully.');
+    await loadRetailBills();
+
+  } catch (e) {
+    alert(e.message);
+  }
+}
 async function editOnlineOrder(id){const o=orders.find(x=>String(x.id)===String(id));if(!o)return;const p={id};for(const [k,label] of [['customer_name','Customer name'],['phone','Mobile'],['address','Address'],['area','Area'],['city','City'],['state','State'],['pincode','PIN code'],['landmark','Landmark']]){const v=prompt(label+':',o[k]||'');if(v===null)return;p[k]=v;}try{const r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(p)});const d=await r.json();if(!r.ok)throw Error(d.error||'Order update failed');alert(d.message||'Order updated');await loadOrders();}catch(e){alert(e.message);}}
 async function editSupplier(id){const x=suppliers.find(v=>String(v.id)===String(id));if(!x)return;const name=prompt('Supplier name:',x.name||'');if(name===null)return;const phone=prompt('Phone:',x.phone||'');if(phone===null)return;const email=prompt('Email:',x.email||'');if(email===null)return;const address=prompt('Address:',x.address||'');if(address===null)return;const opening_balance=prompt('Opening balance:',String(x.opening_balance||0));if(opening_balance===null)return;try{const r=await fetch('/api/suppliers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,name,phone,email,address,opening_balance:Number(opening_balance)})});const d=await r.json();if(!r.ok)throw Error(d.error||'Supplier update failed');alert(d.message||'Supplier updated');await loadSuppliers();}catch(e){alert(e.message);}}
 async function editPurchase(id){const p=purchases.find(x=>String(x.id)===String(id));if(!p)return;const purchase_date=prompt('Purchase date (YYYY-MM-DD):',p.purchase_date||'');if(purchase_date===null)return;const invoice_number=prompt('Invoice number:',p.invoice_number||'');if(invoice_number===null)return;const notes=prompt('Notes:',p.notes||'');if(notes===null)return;try{const r=await fetch('/api/purchases',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,supplier_id:p.supplier_id,purchase_date,invoice_number,notes})});const d=await r.json();if(!r.ok)throw Error(d.error||'Purchase update failed');alert(d.message||'Purchase updated');await loadPurchases();}catch(e){alert(e.message);}}
