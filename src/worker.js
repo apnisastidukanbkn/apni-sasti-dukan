@@ -1571,7 +1571,7 @@ for (const item of items) {
             }
             deducted.push({ id: productId, quantity: qty });
           }
-
+          
           await env.DB.prepare(`
             INSERT INTO retail_bills
             (id,bill_number,customer_name,customer_phone,items_json,subtotal,
@@ -1598,48 +1598,31 @@ for (const item of items) {
           }
           return json({ error: e.message || "Bill could not be saved." }, 409);
         }
-return json({
-  ok: true,
-  id: billId,
-  bill_no: billNo,
-  bill_number: billNo,
-  customer_name: String(p.customer_name || "Walk-in Customer").slice(0,150),
-  customer_phone: String(p.customer_phone || "").slice(0,30),
-  items: cleanItems,
-  total,
-  subtotal: total,
-  created_at: Date.now(),
-  payment_mode: paymentMode,
-  paid_amount: paid,
-  balance_amount: Math.max(0, total - paid)
-});
-}
-      // DELETE RETAIL BILL AND RESTORE STOCK
-      if (path === "/api/retail-bills" && req.method === "DELETE") {
-        const id = url.searchParams.get("id");
-        if (!id) return json({ error: "Bill ID required." }, 400);
 
-        const bill = await env.DB.prepare(
-          "SELECT * FROM retail_bills WHERE id=?"
-        ).bind(id).first();
+        let loyaltyPointsEarned = 0;
+        const customerPhone = String(p.customer_phone || '').replace(/\D/g, '');
 
-        if (!bill) return json({ error: "Retail bill not found." }, 404);
+        if (customerPhone) {
+          try {
+            const customerId = await getOrCreateCustomer(
+              env,
+              String(p.customer_name || 'Walk-in Customer'),
+              customerPhone
+            );
 
-        const statements = [];
-        for (const item of JSON.parse(bill.items_json || "[]")) {
-          statements.push(env.DB.prepare(
-            "UPDATE products SET quantity=quantity+? WHERE id=?"
-          ).bind(Number(item.quantity) || 0, item.id));
+            if (paid >= total) {
+              loyaltyPointsEarned = await awardLoyaltyPoints(
+                env,
+                customerId,
+                total,
+                'retail',
+                billId
+              );
+            }
+          } catch (loyaltyError) {
+            console.error('Retail loyalty error:', loyaltyError);
+          }
         }
-
-        statements.push(env.DB.prepare(
-          "DELETE FROM retail_bills WHERE id=?"
-        ).bind(id));
-
-        await env.DB.batch(statements);
-        return json({ ok: true, message: "Bill deleted and stock restored." });
-      }
-
       return json({ error: "Not found." }, 404);
           } catch (e) {
       return json({
