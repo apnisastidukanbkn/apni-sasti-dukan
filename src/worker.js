@@ -184,6 +184,110 @@ async function ensureRetailBillPaymentColumns(db) {
   }
 }
 
+async function getOrCreateCustomer(env, name, phone) {
+  const cleanPhone = String(phone || '').replace(/\D/g, '');
+
+  if (!cleanPhone) {
+    throw new Error('Customer mobile number is required');
+  }
+
+  const now = Date.now();
+
+  let customer = await env.DB.prepare(
+    'SELECT id FROM customers WHERE phone = ?'
+  ).bind(cleanPhone).first();
+
+  if (!customer) {
+    const id = crypto.randomUUID();
+
+    await env.DB.prepare(`
+      INSERT OR IGNORE INTO customers
+      (id, name, phone, points_balance, credit_balance, created_at, updated_at)
+      VALUES (?, ?, ?, 0, 0, ?, ?)
+    `).bind(
+      id,
+      String(name || ''),
+      cleanPhone,
+      now,
+      now
+    ).run();
+
+    customer = await env.DB.prepare(
+      'SELECT id FROM customers WHERE phone = ?'
+    ).bind(cleanPhone).first();
+  }
+
+  if (!customer) {
+    throw new Error('Customer could not be saved');
+  }
+
+  await env.DB.prepare(`
+    UPDATE customers
+    SET name = CASE WHEN ? != '' THEN ? ELSE name END,
+        updated_at = ?
+    WHERE id = ?
+  `).bind(
+    String(name || ''),
+    String(name || ''),
+    now,
+    customer.id
+  ).run();
+
+  return customer.id;
+}
+
+async function awardLoyaltyPoints(
+  env,
+  customerId,
+  eligibleAmount,
+  billType,
+  billId,
+  createdBy = ''
+) {
+  const points = Math.floor(
+    Math.max(0, Number(eligibleAmount) || 0) / 50
+  );
+
+  if (!customerId || !billId || points <= 0) {
+    return 0;
+  }
+
+  const now = Date.now();
+  const referenceKey = `earn:${billType}:${billId}`;
+
+  const result = await env.DB.prepare(`
+    INSERT OR IGNORE INTO loyalty_transactions
+    (
+      id, customer_id, transaction_type, points_change,
+      bill_type, bill_id, reference_key,
+      description, created_by, created_at
+    )
+    VALUES (?, ?, 'EARN', ?, ?, ?, ?, ?, ?, ?)
+  `).bind(
+    crypto.randomUUID(),
+    customerId,
+    points,
+    billType,
+    billId,
+    referenceKey,
+    `Points earned on ${billType} bill`,
+    createdBy,
+    now
+  ).run();
+
+  if (result.meta.changes > 0) {
+    await env.DB.prepare(`
+      UPDATE customers
+      SET points_balance = points_balance + ?,
+          updated_at = ?
+      WHERE id = ?
+    `).bind(points, now, customerId).run();
+
+    return points;
+  }
+
+  return 0;
+}
 export default {
   async fetch(req, env) {
     try {
