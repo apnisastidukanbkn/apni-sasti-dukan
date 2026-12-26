@@ -1504,6 +1504,114 @@ export default {
     }))
   });
 }
+      // RECEIVE PAYMENT FOR RETAIL BILL
+if (path === "/api/retail-bills" && req.method === "PUT") {
+  await ensureRetailBillPaymentColumns(env.DB);
+
+  try {
+    const p = await req.json();
+
+    const billId = String(p.id || '');
+    const amount = Number(p.amount_received);
+    const paymentMode = String(p.payment_mode || 'Cash');
+
+    if (!billId) {
+      return json({ error: "Bill ID is required." }, 400);
+    }
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      return json({ error: "Enter a valid payment amount." }, 400);
+    }
+
+    if (!["Cash", "UPI-Online", "UPI/Online", "Credit", "Partial"].includes(paymentMode)) {
+      return json({ error: "Invalid payment mode." }, 400);
+    }
+
+    const bill = await env.DB.prepare(
+      "SELECT * FROM retail_bills WHERE id=?"
+    ).bind(billId).first();
+
+    if (!bill) {
+      return json({ error: "Retail bill not found." }, 404);
+    }
+
+    const total = Number(bill.subtotal) || 0;
+    const oldPaid = Number(bill.paid_amount) || 0;
+    const balance = Math.max(0, total - oldPaid);
+
+    if (balance <= 0) {
+      return json({ error: "This bill is already fully paid." }, 400);
+    }
+
+    if (amount > balance) {
+      return json({
+        error: `Payment cannot exceed remaining balance of ₹${balance}.`
+      }, 400);
+    }
+
+    const result = await env.DB.prepare(`
+      UPDATE retail_bills
+      SET paid_amount = paid_amount + ?,
+          balance_amount = MAX(0, subtotal - (paid_amount + ?)),
+          payment_mode = ?,
+          payment_recorded = 1
+      WHERE id = ?
+        AND MAX(0, subtotal - COALESCE(paid_amount, 0)) >= ?
+    `).bind(
+      amount,
+      amount,
+      paymentMode,
+      billId,
+      amount
+    ).run();
+
+    if (result.meta.changes !== 1) {
+      return json({
+        error: "Payment could not be recorded. Refresh and try again."
+      }, 409);
+    }
+
+    const newPaid = oldPaid + amount;
+    const newBalance = Math.max(0, total - newPaid);
+
+    let loyaltyPointsEarned = 0;
+    const customerPhone = String(bill.customer_phone || '').replace(/\D/g, '');
+
+    if (newBalance === 0 && customerPhone) {
+      try {
+        const customerId = await getOrCreateCustomer(
+          env,
+          String(bill.customer_name || 'Walk-in Customer'),
+          customerPhone
+        );
+
+        loyaltyPointsEarned = await awardLoyaltyPoints(
+          env,
+          customerId,
+          total,
+          'retail',
+          billId
+        );
+      } catch (loyaltyError) {
+        console.error('Retail payment loyalty error:', loyaltyError);
+      }
+    }
+
+    return json({
+      ok: true,
+      message: "Payment received successfully.",
+      paid_amount: newPaid,
+      balance_amount: newBalance,
+      loyalty_points_earned: loyaltyPointsEarned
+    });
+
+  } catch (e) {
+    console.error("Retail payment error:", e);
+    return json({
+      error: e.message || "Payment could not be recorded."
+    }, 500);
+  }
+}
       // CREATE RETAIL BILL
       if (path === "/api/retail-bills" && req.method === "POST") {
         await ensureRetailBillPaymentColumns(env.DB);
