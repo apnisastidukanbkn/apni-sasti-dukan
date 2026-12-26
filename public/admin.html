@@ -862,21 +862,10 @@ async function returnPurchaseItem(purchaseId,productId,productName){
 }
 
 
+
 async function editRetailBill(id) {
   const b = retailBills.find(x => String(x.id) === String(id));
   if (!b) return;
-
-  const customer_name = prompt(
-    'Customer name:',
-    b.customer_name || 'Walk-in Customer'
-  );
-  if (customer_name === null) return;
-
-  const customer_phone = prompt(
-    'Customer mobile:',
-    b.customer_phone || ''
-  );
-  if (customer_phone === null) return;
 
   const remaining = Math.max(
     0,
@@ -888,75 +877,168 @@ async function editRetailBill(id) {
     return;
   }
 
-  const payment_mode = prompt(
-    'Payment mode:\n1. Cash\n2. UPI-Online\n3. Credit\n4. Partial',
-    'Cash'
-  );
-  if (payment_mode === null) return;
+  document.getElementById('retailPaymentModal')?.remove();
 
-  const mode = payment_mode.trim().toLowerCase();
-  const modes = {
-    '1': 'Cash',
-    '2': 'UPI-Online',
-    '3': 'Credit',
-    '4': 'Partial',
-    'cash': 'Cash',
-    'upi-online': 'UPI-Online',
-    'credit': 'Credit',
-    'partial': 'Partial'
-  };
+  const modal = document.createElement('div');
+  modal.id = 'retailPaymentModal';
 
-  const selectedMode = modes[mode];
+  modal.style.cssText = `
+    position:fixed;inset:0;background:rgba(0,0,0,.65);
+    z-index:99999;display:flex;align-items:center;
+    justify-content:center;padding:15px;
+  `;
 
-  if (!selectedMode) {
-    alert('Invalid payment mode.');
-    return;
-  }
+  modal.innerHTML = `
+    <div style="background:white;color:#222;width:100%;
+      max-width:420px;border-radius:12px;padding:22px;
+      box-shadow:0 10px 35px rgba(0,0,0,.3)">
 
-  let newPayment = 0;
+      <h2 style="margin:0 0 18px;color:#d35400">
+        Receive Payment
+      </h2>
 
-  if (selectedMode !== 'Credit') {
-    const amount = prompt(
-      'Amount received (Remaining: ₹' + remaining + '):',
-      String(remaining)
-    );
+      <p><b>Bill:</b> ${String(b.bill_number || b.id)}</p>
+      <p><b>Customer:</b> ${String(b.customer_name || 'Walk-in Customer')}</p>
 
-    if (amount === null) return;
+      <div style="background:#fff3e8;padding:12px;border-radius:8px;margin:15px 0">
+        <div>Bill Total: ₹${Number(b.subtotal || 0).toFixed(2)}</div>
+        <div>Already Paid: ₹${Number(b.paid_amount || 0).toFixed(2)}</div>
+        <div style="font-size:20px;font-weight:bold;color:#d35400;margin-top:6px">
+          Remaining: ₹${remaining.toFixed(2)}
+        </div>
+      </div>
 
-    newPayment = Number(amount);
+      <label style="display:block;font-weight:bold;margin-bottom:7px">
+        Payment Mode
+      </label>
 
-    if (!Number.isFinite(newPayment) || newPayment <= 0 || newPayment > remaining) {
-      alert('Please enter a valid amount up to ₹' + remaining);
-      return;
+      <select id="retailPayMode"
+        style="width:100%;padding:12px;border:1px solid #ccc;
+        border-radius:7px;margin-bottom:15px;font-size:16px">
+        <option value="Cash">Cash</option>
+        <option value="UPI-Online">UPI-Online</option>
+        <option value="Credit">Credit</option>
+        <option value="Partial">Partial</option>
+      </select>
+
+      <label style="display:block;font-weight:bold;margin-bottom:7px">
+        Amount Received (₹)
+      </label>
+
+      <input id="retailPayAmount" type="number"
+        min="0.01" max="${remaining}" step="0.01"
+        value="${remaining}"
+        style="width:100%;box-sizing:border-box;padding:12px;
+        border:1px solid #ccc;border-radius:7px;
+        font-size:18px;margin-bottom:12px">
+
+      <p id="retailPayHint"
+        style="font-size:13px;color:#666">
+        Enter the amount received from customer.
+      </p>
+
+      <div style="display:flex;gap:10px;margin-top:20px">
+        <button id="retailPayCancel"
+          style="flex:1;padding:12px;border:0;border-radius:7px;
+          background:#ddd;color:#222;font-weight:bold">
+          Cancel
+        </button>
+
+        <button id="retailPaySave"
+          style="flex:1;padding:12px;border:0;border-radius:7px;
+          background:#d35400;color:white;font-weight:bold">
+          Save Payment
+        </button>
+      </div>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  const mode = modal.querySelector('#retailPayMode');
+  const amount = modal.querySelector('#retailPayAmount');
+  const save = modal.querySelector('#retailPaySave');
+  const hint = modal.querySelector('#retailPayHint');
+
+  function updatePaymentMode() {
+    if (mode.value === 'Credit') {
+      amount.value = '0';
+      amount.disabled = true;
+      save.disabled = true;
+      save.style.opacity = '0.5';
+      hint.textContent = 'Credit means no payment received. Select Cash, UPI-Online or Partial when customer pays.';
+    } else {
+      amount.disabled = false;
+      save.disabled = false;
+      save.style.opacity = '1';
+      amount.value = remaining;
+      hint.textContent = 'Enter the amount received from customer.';
     }
   }
 
-  const newPaid = Number(b.paid_amount || 0) + newPayment;
+  mode.addEventListener('change', updatePaymentMode);
 
-  try {
-    const r = await fetch('/api/retail-bills', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        id,
-        customer_name,
-        customer_phone,
-        payment_mode: selectedMode,
-        paid_amount: newPaid
-      })
-    });
+  modal.querySelector('#retailPayCancel').onclick = () => {
+    modal.remove();
+  };
 
-    const d = await r.json();
+  modal.addEventListener('click', e => {
+    if (e.target === modal) modal.remove();
+  });
 
-    if (!r.ok) throw Error(d.error || 'Bill update failed');
+  save.onclick = async () => {
+    const received = Number(amount.value);
 
-    alert(d.message || 'Payment updated successfully.');
-    await loadRetailBills();
+    if (!Number.isFinite(received) || received <= 0 || received > remaining) {
+      alert('Enter a valid amount up to ₹' + remaining);
+      return;
+    }
 
-  } catch (e) {
-    alert(e.message);
-  }
+    if (mode.value === 'Partial' && received >= remaining) {
+      alert('For Partial payment, amount must be less than remaining balance.');
+      return;
+    }
+
+    save.disabled = true;
+    save.textContent = 'Saving...';
+
+    try {
+      const r = await fetch('/api/retail-bills', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          id: b.id,
+          amount_received: received,
+          payment_mode: mode.value
+        })
+      });
+
+      const d = await r.json();
+
+      if (!r.ok) throw Error(d.error || 'Payment could not be saved.');
+
+      modal.remove();
+
+      alert(
+        'Payment received successfully!\n' +
+        'Paid: ₹' + Number(d.paid_amount).toFixed(2) +
+        '\nRemaining: ₹' + Number(d.balance_amount).toFixed(2) +
+        (d.loyalty_points_earned > 0
+          ? '\nLoyalty Points Earned: ' + d.loyalty_points_earned
+          : '')
+      );
+
+      await loadRetailBills();
+
+    } catch (e) {
+      alert(e.message);
+      save.disabled = false;
+      save.textContent = 'Save Payment';
+    }
+  };
 }
+
 async function editOnlineOrder(id){const o=orders.find(x=>String(x.id)===String(id));if(!o)return;const p={id};for(const [k,label] of [['customer_name','Customer name'],['phone','Mobile'],['address','Address'],['area','Area'],['city','City'],['state','State'],['pincode','PIN code'],['landmark','Landmark']]){const v=prompt(label+':',o[k]||'');if(v===null)return;p[k]=v;}try{const r=await fetch('/api/orders',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify(p)});const d=await r.json();if(!r.ok)throw Error(d.error||'Order update failed');alert(d.message||'Order updated');await loadOrders();}catch(e){alert(e.message);}}
 async function editSupplier(id){const x=suppliers.find(v=>String(v.id)===String(id));if(!x)return;const name=prompt('Supplier name:',x.name||'');if(name===null)return;const phone=prompt('Phone:',x.phone||'');if(phone===null)return;const email=prompt('Email:',x.email||'');if(email===null)return;const address=prompt('Address:',x.address||'');if(address===null)return;const opening_balance=prompt('Opening balance:',String(x.opening_balance||0));if(opening_balance===null)return;try{const r=await fetch('/api/suppliers',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,name,phone,email,address,opening_balance:Number(opening_balance)})});const d=await r.json();if(!r.ok)throw Error(d.error||'Supplier update failed');alert(d.message||'Supplier updated');await loadSuppliers();}catch(e){alert(e.message);}}
 async function editPurchase(id){const p=purchases.find(x=>String(x.id)===String(id));if(!p)return;const purchase_date=prompt('Purchase date (YYYY-MM-DD):',p.purchase_date||'');if(purchase_date===null)return;const invoice_number=prompt('Invoice number:',p.invoice_number||'');if(invoice_number===null)return;const notes=prompt('Notes:',p.notes||'');if(notes===null)return;try{const r=await fetch('/api/purchases',{method:'PUT',headers:{'content-type':'application/json'},body:JSON.stringify({id,supplier_id:p.supplier_id,purchase_date,invoice_number,notes})});const d=await r.json();if(!r.ok)throw Error(d.error||'Purchase update failed');alert(d.message||'Purchase updated');await loadPurchases();}catch(e){alert(e.message);}}
