@@ -1051,5 +1051,10 @@ function renderBillHistoryShortcut(){/* history is loaded and available below PO
   finally{document.body.classList.add('auth-ready');}
 })();
 </script>
+  <script>
+window.addEventListener('load', function () {
+  document.getElementById('retailPaymentModal')?.remove();
+});
+</script>
 </body>
 </html>
