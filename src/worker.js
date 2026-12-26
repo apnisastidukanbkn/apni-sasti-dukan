@@ -173,14 +173,25 @@ async function ensureRetailBillPaymentColumns(db) {
   if (!columns.has("payment_mode")) {
     await db.prepare("ALTER TABLE retail_bills ADD COLUMN payment_mode TEXT NOT NULL DEFAULT 'Cash'").run();
   }
+
   if (!columns.has("paid_amount")) {
     await db.prepare("ALTER TABLE retail_bills ADD COLUMN paid_amount REAL NOT NULL DEFAULT 0").run();
   }
+
   if (!columns.has("balance_amount")) {
     await db.prepare("ALTER TABLE retail_bills ADD COLUMN balance_amount REAL NOT NULL DEFAULT 0").run();
   }
+
   if (!columns.has("payment_recorded")) {
     await db.prepare("ALTER TABLE retail_bills ADD COLUMN payment_recorded INTEGER NOT NULL DEFAULT 0").run();
+  }
+
+  if (!columns.has("loyalty_points_redeemed")) {
+    await db.prepare("ALTER TABLE retail_bills ADD COLUMN loyalty_points_redeemed INTEGER NOT NULL DEFAULT 0").run();
+  }
+
+  if (!columns.has("loyalty_discount")) {
+    await db.prepare("ALTER TABLE retail_bills ADD COLUMN loyalty_discount REAL NOT NULL DEFAULT 0").run();
   }
 }
 
@@ -288,6 +299,69 @@ async function awardLoyaltyPoints(
 
   return 0;
 }
+
+// REDEEM LOYALTY POINTS HELPER
+async function redeemLoyaltyPoints(
+  env,
+  customerId,
+  points,
+  billId,
+  createdBy = ''
+) {
+  points = Math.floor(Number(points) || 0);
+
+  if (!customerId || !billId || points <= 0) {
+    throw new Error("Invalid loyalty redemption.");
+  }
+
+  const now = Date.now();
+  const referenceKey = `redeem:retail:${billId}`;
+
+  const result = await env.DB.prepare(`
+    UPDATE customers
+    SET points_balance = points_balance - ?,
+        updated_at = ?
+    WHERE id = ?
+      AND points_balance >= ?
+  `).bind(points, now, customerId, points).run();
+
+  if (result.meta.changes !== 1) {
+    throw new Error("Insufficient loyalty points.");
+  }
+
+  try {
+    await env.DB.prepare(`
+      INSERT INTO loyalty_transactions
+      (
+        id, customer_id, transaction_type, points_change,
+        bill_type, bill_id, reference_key,
+        description, created_by, created_at
+      )
+      VALUES (?, ?, 'REDEEM', ?, 'retail', ?, ?, ?, ?, ?)
+    `).bind(
+      crypto.randomUUID(),
+      customerId,
+      -points,
+      billId,
+      referenceKey,
+      "Points redeemed on retail bill",
+      createdBy,
+      now
+    ).run();
+  } catch (e) {
+    await env.DB.prepare(`
+      UPDATE customers
+      SET points_balance = points_balance + ?,
+          updated_at = ?
+      WHERE id = ?
+    `).bind(points, Date.now(), customerId).run();
+
+    throw e;
+  }
+
+  return points;
+}
+
 export default {
   async fetch(req, env) {
     try {
@@ -301,7 +375,27 @@ export default {
       if (!env.DB) {
         return json({ error: "D1 database is not configured" }, 500);
       }
+      // CUSTOMER LOYALTY POINTS BALANCE
+      if (path === "/api/customer-loyalty" && req.method === "GET") {
+        const phone = String(url.searchParams.get("phone") || "")
+          .replace(/\D/g, "");
 
+        if (phone.length < 10) {
+          return json({ error: "Enter a valid mobile number." }, 400);
+        }
+
+        const customer = await env.DB.prepare(`
+          SELECT id, name, phone, points_balance
+          FROM customers
+          WHERE phone = ?
+        `).bind(phone).first();
+
+        return json({
+          ok: true,
+          customer: customer || null,
+          points_balance: Number(customer?.points_balance || 0)
+        });
+      }
       // PUBLIC: Website settings
       if (path === "/api/settings" && req.method === "GET") {
         const { results = [] } = await env.DB.prepare(
@@ -1625,15 +1719,27 @@ if (path === "/api/retail-bills" && req.method === "PUT") {
         const paymentMode = String(p.payment_mode || "Cash");
         const total = Number(p.total);
         const paid = Number(p.paid_amount ?? total);
-
+        const requestedPoints = Number(p.loyalty_points_redeemed || 0);
         if (!Number.isFinite(total) || total < 0 ||
             !Number.isFinite(paid) || paid < 0 || paid > total) {
           return json({ error: "Invalid bill amount." }, 400);
         }
-
+        
+        if (!Number.isInteger(requestedPoints) || requestedPoints < 0) {
+        return json({ error: "Invalid loyalty points." }, 400);
+        }
         if (!["Cash", "UPI-Online", "UPI/Online", "Credit", "Partial"].includes(paymentMode)) {
           return json({ error: "Invalid payment mode." }, 400);
         }
+        const isFullPayment = ["Cash", "UPI-Online", "UPI/Online"].includes(paymentMode);
+
+if (!isFullPayment && requestedPoints > 0) {
+  return json({ error: "Points can only be redeemed on full payment." }, 400);
+}
+
+if (isFullPayment && paid < total) {
+  return json({ error: "Full payment is required." }, 400);
+}
 
         const quantities = new Map();
 const cleanItems = [];
@@ -1663,6 +1769,42 @@ for (const item of items) {
     quantity: qty
   });
 }
+        const customerPhone = String(p.customer_phone || "").replace(/\D/g, "");
+let customerId = null;
+let loyaltyDiscount = 0;
+
+if (requestedPoints > 0) {
+  if (customerPhone.length < 10) {
+    return json({ error: "Customer mobile number is required for redemption." }, 400);
+  }
+
+  const customer = await env.DB.prepare(
+    "SELECT id,points_balance FROM customers WHERE phone=?"
+  ).bind(customerPhone).first();
+
+  if (!customer) {
+    return json({ error: "Customer has no loyalty points." }, 400);
+  }
+
+  customerId = customer.id;
+
+  const availablePoints = Number(customer.points_balance || 0);
+  const maxPoints = Math.min(
+    availablePoints,
+    Math.floor(total * 0.10)
+  );
+
+  if (requestedPoints > maxPoints) {
+    return json({
+      error: "Maximum redeemable points are " + maxPoints
+    }, 400);
+  }
+
+  loyaltyDiscount = requestedPoints;
+}
+        const finalTotal = total - loyaltyDiscount;
+        const finalPaid = isFullPayment ? finalTotal : paid;
+        
         const billId = crypto.randomUUID();
         const billNo = "BILL-" + Date.now();
         const deducted = [];
@@ -1681,23 +1823,36 @@ for (const item of items) {
           }
           
           await env.DB.prepare(`
-            INSERT INTO retail_bills
-            (id,bill_number,customer_name,customer_phone,items_json,subtotal,
-             created_at,payment_mode,paid_amount,balance_amount,payment_recorded)
-            VALUES (?,?,?,?,?,?,?,?,?,?,1)
-          `).bind(
-            billId,
-            billNo,
-            String(p.customer_name || "Walk-in Customer").slice(0,150),
-            String(p.customer_phone || "").slice(0,30),
-            JSON.stringify(cleanItems),
-            total,
-            Date.now(),
-            paymentMode,
-            paid,
-            Math.max(0, total - paid)
-          ).run();
-
+  INSERT INTO retail_bills
+  (
+    id,bill_number,customer_name,customer_phone,items_json,subtotal,
+    created_at,payment_mode,paid_amount,balance_amount,payment_recorded,
+    loyalty_points_redeemed,loyalty_discount
+  )
+  VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?)
+`).bind(
+  billId,
+  billNo,
+  String(p.customer_name || "Walk-in Customer").slice(0,150),
+  String(p.customer_phone || "").slice(0,30),
+  JSON.stringify(cleanItems),
+  total,
+  Date.now(),
+  paymentMode,
+  finalPaid,
+  Math.max(0, finalTotal - finalPaid),
+  requestedPoints,
+  loyaltyDiscount
+).run();
+if (requestedPoints > 0) {
+  await redeemLoyaltyPoints(
+    env,
+    customerId,
+    requestedPoints,
+    billId,
+    "Admin"
+  );
+}
         } catch (e) {
           for (const item of deducted) {
             await env.DB.prepare(
@@ -1706,29 +1861,27 @@ for (const item of items) {
           }
           return json({ error: e.message || "Bill could not be saved." }, 409);
         }
+let loyaltyPointsEarned = 0;
 
-        let loyaltyPointsEarned = 0;
-const customerPhone = String(p.customer_phone || '').replace(/\D/g, '');
-
-if (customerPhone) {
+if (customerPhone.length >= 10) {
   try {
-    const customerId = await getOrCreateCustomer(
+    customerId = customerId || await getOrCreateCustomer(
       env,
-      String(p.customer_name || 'Walk-in Customer'),
+      String(p.customer_name || "Walk-in Customer"),
       customerPhone
     );
 
-    if (paid >= total) {
+    if (finalPaid >= finalTotal && finalTotal > 0) {
       loyaltyPointsEarned = await awardLoyaltyPoints(
         env,
         customerId,
-        total,
-        'retail',
+        finalPaid,
+        "retail",
         billId
       );
     }
   } catch (loyaltyError) {
-    console.error('Retail loyalty error:', loyaltyError);
+    console.error("Retail loyalty error:", loyaltyError);
   }
 }
 
@@ -1744,8 +1897,11 @@ return json({
   subtotal: total,
   created_at: Date.now(),
   payment_mode: paymentMode,
-  paid_amount: paid,
-  balance_amount: Math.max(0, total - paid),
+  paid_amount: finalPaid,
+  balance_amount: Math.max(0, finalTotal - finalPaid),
+  loyalty_points_redeemed: requestedPoints,
+  loyalty_discount: loyaltyDiscount,
+  final_total: finalTotal,
   loyalty_points_earned: loyaltyPointsEarned
 });
           } catch (e) {
