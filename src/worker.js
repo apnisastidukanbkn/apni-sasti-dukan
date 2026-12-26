@@ -1600,30 +1600,46 @@ for (const item of items) {
         }
 
         let loyaltyPointsEarned = 0;
-        const customerPhone = String(p.customer_phone || '').replace(/\D/g, '');
+const customerPhone = String(p.customer_phone || '').replace(/\D/g, '');
 
-        if (customerPhone) {
-          try {
-            const customerId = await getOrCreateCustomer(
-              env,
-              String(p.customer_name || 'Walk-in Customer'),
-              customerPhone
-            );
+if (customerPhone) {
+  try {
+    const customerId = await getOrCreateCustomer(
+      env,
+      String(p.customer_name || 'Walk-in Customer'),
+      customerPhone
+    );
 
-            if (paid >= total) {
-              loyaltyPointsEarned = await awardLoyaltyPoints(
-                env,
-                customerId,
-                total,
-                'retail',
-                billId
-              );
-            }
-          } catch (loyaltyError) {
-            console.error('Retail loyalty error:', loyaltyError);
-          }
-        }
-      return json({ error: "Not found." }, 404);
+    if (paid >= total) {
+      loyaltyPointsEarned = await awardLoyaltyPoints(
+        env,
+        customerId,
+        total,
+        'retail',
+        billId
+      );
+    }
+  } catch (loyaltyError) {
+    console.error('Retail loyalty error:', loyaltyError);
+  }
+}
+
+return json({
+  ok: true,
+  id: billId,
+  bill_no: billNo,
+  bill_number: billNo,
+  customer_name: String(p.customer_name || "Walk-in Customer").slice(0,150),
+  customer_phone: String(p.customer_phone || "").slice(0,30),
+  items: cleanItems,
+  total,
+  subtotal: total,
+  created_at: Date.now(),
+  payment_mode: paymentMode,
+  paid_amount: paid,
+  balance_amount: Math.max(0, total - paid),
+  loyalty_points_earned: loyaltyPointsEarned
+});
           } catch (e) {
       return json({
         error: "Server error. Please check Worker logs.",
