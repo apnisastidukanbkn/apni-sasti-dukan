@@ -159,7 +159,26 @@ if ("serviceWorker" in navigator) {
         <div class="cart-panel">
           <h3>Current Bill</h3>
           <label>Customer Name (Optional)</label><input id="billCustomer" placeholder="Walk-in Customer">
-          <label>Customer Mobile (Optional)</label><input id="billPhone" type="tel" placeholder="Mobile number">
+          <label>Customer Mobile (Optional)</label>
+<input id="billPhone" type="tel" placeholder="Mobile number" onchange="loadBillLoyaltyPoints()">
+          <div style="margin:10px 0;padding:12px;background:#fff7ed;border:1px solid #f5c28b;border-radius:8px">
+  <div id="billLoyaltyBalance">Enter customer mobile number to check points.</div>
+
+  <label style="display:block;margin-top:10px">Redeem Loyalty Points</label>
+  <input
+    id="billRedeemPoints"
+    type="number"
+    min="0"
+    step="1"
+    value="0"
+    placeholder="Enter points to redeem"
+    oninput="updateBillLoyaltyInfo()"
+>
+
+  <div id="billLoyaltyInfo" style="margin-top:8px;font-size:13px">
+    1 point = ₹1 discount. Maximum 10% of bill value.
+  </div>
+</div>
           <div id="billCart"></div>
           <div class="bill-total">Total: ₹<span id="billTotal">0.00</span></div>
           <label>Payment Mode</label>
@@ -527,6 +546,69 @@ function addProductToCart(id){let p=products.find(x=>x.id===id);if(!p)return;let
 function changeBillQty(id,change){let item=billCart.find(x=>x.id===id),p=products.find(x=>x.id===id);if(!item||!p)return;let next=item.quantity+change;if(next<=0)billCart=billCart.filter(x=>x.id!==id);else if(next>Number(p.quantity)){$('billingMsg').textContent='Available stock limit reached.';return;}else item.quantity=next;$('billingMsg').textContent='';renderBillCart();}
 function removeBillItem(id){billCart=billCart.filter(x=>x.id!==id);renderBillCart();}
 function getBillTotal(){return billCart.reduce((sum,item)=>sum+Number(String(item.price??0).replace(/[₹,\s]/g,''))*Number(item.quantity||0),0);}
+  window.billLoyaltyBalance = 0;
+
+async function loadBillLoyaltyPoints() {
+  const phone = $('billPhone').value.replace(/\D/g, '');
+
+  window.billLoyaltyBalance = 0;
+  $('billRedeemPoints').value = 0;
+
+  if (phone.length < 10) {
+    $('billLoyaltyBalance').textContent =
+      'Enter valid mobile number to check points.';
+    updateBillLoyaltyInfo();
+    return;
+  }
+
+  $('billLoyaltyBalance').textContent = 'Checking points...';
+
+  try {
+    const r = await fetch(
+      '/api/customer-loyalty?phone=' + encodeURIComponent(phone)
+    );
+    const d = await r.json();
+
+    if (!r.ok) throw new Error(d.error || 'Could not check points.');
+
+    window.billLoyaltyBalance = Number(d.points_balance || 0);
+
+    $('billLoyaltyBalance').textContent =
+      'Available Loyalty Points: ' + window.billLoyaltyBalance;
+
+    updateBillLoyaltyInfo();
+  } catch (e) {
+    $('billLoyaltyBalance').textContent = e.message;
+  }
+}
+
+function updateBillLoyaltyInfo() {
+  const total = getBillTotal();
+  const maxPoints = Math.min(
+    window.billLoyaltyBalance || 0,
+    Math.floor(total * 0.10)
+  );
+
+  const input = $('billRedeemPoints');
+  input.max = maxPoints;
+
+  let points = Math.floor(Number(input.value) || 0);
+
+  if (points > maxPoints) {
+    points = maxPoints;
+    input.value = points;
+  }
+
+  if (points < 0) {
+    points = 0;
+    input.value = 0;
+  }
+
+  $('billLoyaltyInfo').textContent =
+    'Maximum redeem: ' + maxPoints +
+    ' points | Discount: ₹' + points +
+    ' | 1 point = ₹1';
+}
 function updateBillPaymentFields(){
  const mode=$('billPaymentMode').value,total=getBillTotal(),paid=$('billPaid');
  if(mode==='Cash'||mode==='UPI/Online')paid.value=money(total).replace(/,/g,'');
@@ -542,8 +624,7 @@ function updateBillPaymentSummary(){
  const balance=Math.max(0,total-received);
  $('billPaymentSummary').textContent=mode?`Payment: ${mode==='Partial'?'Partial Payment':mode} · Received: ₹${money(received)} · Balance Due: ₹${money(balance)}`:'Select payment mode to calculate received amount and balance.';
 }
-function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;updateBillPaymentFields();}
-function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();}
+function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;updateBillPaymentFields();updateBillLoyaltyInfo();}function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();}
 async function createRetailBill(){
  if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
  const payment_mode=$('billPaymentMode').value,total=getBillTotal();
@@ -555,8 +636,16 @@ async function createRetailBill(){
  if(paid_amount<0||paid_amount>total){$('billingMsg').textContent='Received amount cannot be more than bill total.';return;}
  const btn=$('createBillBtn');btn.disabled=true;btn.textContent='Saving...';
  try{
-  const payload={customer_name:$('billCustomer').value.trim()||'Walk-in Customer',customer_phone:$('billPhone').value.trim(),payment_mode,total:Number(total),paid_amount,items:billCart.map(i=>({id:i.id,quantity:i.quantity}))};
-  const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
+const payload={
+  customer_name:$('billCustomer').value.trim()||'Walk-in Customer',
+  customer_phone:$('billPhone').value.trim(),
+  payment_mode,
+  total:Number(total),
+  paid_amount,
+  loyalty_points_redeemed:Number($('billRedeemPoints').value)||0,
+  items:billCart.map(i=>({id:i.id,quantity:i.quantity}))
+};
+   const r=await fetch('/api/retail-bills',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const d=await r.json();if(!r.ok)throw Error(d.error||'Could not create bill.');
   d.id=d.id||d.bill_id;d.payment_mode=d.payment_mode||payment_mode;d.paid_amount=d.paid_amount??paid_amount;d.balance_amount=d.balance_amount??Math.max(0,total-paid_amount);d.subtotal=d.subtotal??total;
   console.log("RETAIL BILL RESPONSE:", d);
