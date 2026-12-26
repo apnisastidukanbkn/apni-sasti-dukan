@@ -1052,9 +1052,17 @@ function renderBillHistoryShortcut(){/* history is loaded and available below PO
 })();
 </script>
   <script>
+<script>
 window.addEventListener('load', function () {
-  document.getElementById('retailPaymentModal')?.remove();
+  [
+    'retailPaymentModal',
+    'purchaseSupplierModal',
+    'quickProductModal'
+  ].forEach(id => {
+    document.getElementById(id)?.remove();
+  });
 });
+</script>
 </script>
 </body>
 </html>
