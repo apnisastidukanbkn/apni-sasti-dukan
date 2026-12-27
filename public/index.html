@@ -499,6 +499,13 @@ name.textContent=p.name||'';
 const price=document.createElement('p');
 price.className='price';
 price.textContent='₹'+money(priceOf(p));
+  if(Array.isArray(p.price_slabs)&&p.price_slabs.length){
+  const offer=document.createElement('small');
+  offer.textContent='Bulk quantity discount available';
+  offer.style.display='block';
+  offer.style.color='green';
+  price.appendChild(offer);
+}
 
 const cat=document.createElement('p');
 cat.className='muted';
@@ -606,19 +613,20 @@ const price=document.createElement('div');
 const cartRate=quantityPriceOf(p,p.cartQuantity);
 price.textContent='₹'+money(cartRate)+' each';
 
-  if(cartRate<priceOf(p)){
+const stock=document.createElement('div');
+stock.className='stock '+(p.stockAvailable>0?'available':'unavailable');
+stock.textContent=t('stock')+' '+p.stockAvailable;
+
+info.append(title,price);
+
+if(cartRate<priceOf(p)){
   const offer=document.createElement('small');
   offer.textContent='Wholesale price applied';
   offer.style.color='green';
   info.appendChild(offer);
 }
 
-const stock=document.createElement('div');
-stock.className='stock '+(p.stockAvailable>0?'available':'unavailable');
-stock.textContent=t('stock')+' '+p.stockAvailable;
-
-info.append(title,price,stock);
-
+info.appendChild(stock);
 const qty=document.createElement('div');
 qty.className='qty';
 
