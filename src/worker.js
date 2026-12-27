@@ -703,18 +703,28 @@ if (priceSlabs.length > 20) {
   return json({ error: "Maximum 20 price slabs allowed." }, 400);
 }
 
+let previousMinQty = 1;
+let previousSlabPrice = price;
+
 for (const slab of priceSlabs) {
   const minQty = Number(slab.min_qty);
   const slabPrice = Number(slab.price);
 
   if (
-    !Number.isInteger(minQty) || minQty < 1 ||
-    !Number.isFinite(slabPrice) || slabPrice < 0
+    !Number.isInteger(minQty) ||
+    minQty < 2 ||
+    minQty <= previousMinQty ||
+    !Number.isFinite(slabPrice) ||
+    slabPrice < 0 ||
+    slabPrice > previousSlabPrice
   ) {
-    return json({ error: "Invalid wholesale price slab." }, 400);
+    return json({ error: "Invalid wholesale price slab. Quantity must increase and price must decrease or stay the same." }, 400);
   }
-}
 
+  previousMinQty = minQty;
+  previousSlabPrice = slabPrice;
+}
+  
         if (!Number.isFinite(price) || price < 0 ||
             !validQuantity(quantity)) {
           return json({ error: "Invalid product price or quantity." }, 400);
@@ -757,18 +767,27 @@ if (priceSlabs.length > 20) {
   return json({ error: "Maximum 20 price slabs allowed." }, 400);
 }
 
+let previousMinQty = 1;
+let previousSlabPrice = price;
+
 for (const slab of priceSlabs) {
   const minQty = Number(slab.min_qty);
   const slabPrice = Number(slab.price);
 
   if (
-    !Number.isInteger(minQty) || minQty < 1 ||
-    !Number.isFinite(slabPrice) || slabPrice < 0
+    !Number.isInteger(minQty) ||
+    minQty < 2 ||
+    minQty <= previousMinQty ||
+    !Number.isFinite(slabPrice) ||
+    slabPrice < 0 ||
+    slabPrice > previousSlabPrice
   ) {
-    return json({ error: "Invalid wholesale price slab." }, 400);
+    return json({ error: "Invalid wholesale price slab. Quantity must increase and price must decrease or stay the same." }, 400);
   }
-}
 
+  previousMinQty = minQty;
+  previousSlabPrice = slabPrice;
+}
         if (!Number.isFinite(price) || price < 0 ||
             !validQuantity(quantity)) {
           return json({ error: "Invalid price or quantity." }, 400);
@@ -1774,10 +1793,6 @@ if (!isFullPayment && requestedPoints > 0) {
   return json({ error: "Points can only be redeemed on full payment." }, 400);
 }
 
-if (isFullPayment && paid < total) {
-  return json({ error: "Full payment is required." }, 400);
-}
-
         const quantities = new Map();
 const cleanItems = [];
 
@@ -1790,7 +1805,7 @@ for (const item of items) {
   }
 
   const product = await env.DB.prepare(
-    "SELECT id,name,price FROM products WHERE id=?"
+    "SELECT id,name,price,price_slabs FROM products WHERE id=?"
   ).bind(item.id).first();
 
   if (!product) {
@@ -1811,20 +1826,36 @@ try {
   slabs = [];
 }
 
+let previousMinQty = 1;
+let previousSlabPrice = normalPrice;
+
 if (Array.isArray(slabs)) {
-  slabs
-    .filter(s =>
-      Number.isInteger(Number(s.min_qty)) &&
-      Number(s.min_qty) >= 1 &&
-      Number.isFinite(Number(s.price)) &&
-      Number(s.price) >= 0
-    )
-    .sort((a, b) => Number(a.min_qty) - Number(b.min_qty))
-    .forEach(s => {
-      if (qty >= Number(s.min_qty)) {
-        slabPrice = Number(s.price);
-      }
-    });
+  const sortedSlabs = [...slabs].sort(
+    (a, b) => Number(a.min_qty) - Number(b.min_qty)
+  );
+
+  for (const s of sortedSlabs) {
+    const minQty = Number(s.min_qty);
+    const price = Number(s.price);
+
+    if (
+      !Number.isInteger(minQty) ||
+      minQty < 2 ||
+      minQty <= previousMinQty ||
+      !Number.isFinite(price) ||
+      price < 0 ||
+      price > previousSlabPrice
+    ) {
+      return json({ error: "Invalid wholesale price configuration." }, 400);
+    }
+
+    previousMinQty = minQty;
+    previousSlabPrice = price;
+
+    if (qty >= minQty) {
+      slabPrice = price;
+    }
+  }
 }
 
 cleanItems.push({
@@ -1843,7 +1874,9 @@ total = cleanItems.reduce(
 if (!Number.isFinite(total) || total < 0) {
   return json({ error: "Invalid bill total." }, 400);
 }
-        
+        if (isFullPayment) {
+  paid = total;
+}
   if (!Number.isFinite(paid) || paid < 0 || paid > total) {
   return json({ error: "Invalid bill amount." }, 400);
 }
@@ -2028,7 +2061,7 @@ async function createCustomerOrder(req, env) {
 
     for (const [id, qty] of quantities) {
       const product = await env.DB.prepare(
-        "SELECT id,name,price,image,quantity FROM products WHERE id=?"
+        "SELECT id,name,price,image,quantity,price_slabs FROM products WHERE id=?"
       ).bind(id).first();
 
       if (!product) return json({ error: "A product is no longer available." }, 400);
@@ -2044,14 +2077,42 @@ async function createCustomerOrder(req, env) {
         }, 400);
       }
 
-      subtotal += price * qty;
-      items.push({
-        id: product.id,
-        name: product.name,
-        price,
-        quantity: qty,
-        image: product.image
-      });
+      let slabPrice = price;
+let slabs = [];
+
+try {
+  slabs = Array.isArray(product.price_slabs)
+    ? product.price_slabs
+    : JSON.parse(product.price_slabs || "[]");
+} catch (e) {
+  slabs = [];
+}
+
+if (Array.isArray(slabs)) {
+  slabs
+    .filter(s =>
+      Number.isInteger(Number(s.min_qty)) &&
+      Number(s.min_qty) >= 1 &&
+      Number.isFinite(Number(s.price)) &&
+      Number(s.price) >= 0
+    )
+    .sort((a, b) => Number(a.min_qty) - Number(b.min_qty))
+    .forEach(s => {
+      if (qty >= Number(s.min_qty)) {
+        slabPrice = Number(s.price);
+      }
+    });
+}
+
+subtotal += slabPrice * qty;
+
+items.push({
+  id: product.id,
+  name: product.name,
+  price: slabPrice,
+  quantity: qty,
+  image: product.image
+});
     }
 
     const minimum = p.delivery_location === "bikaner" ? 500 : 1000;
