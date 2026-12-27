@@ -399,8 +399,59 @@ maxStock:"उपलब्ध स्टॉक से ज्यादा नही
 
 function t(key){return words[lang][key]||words.en[key]||key}
 function money(n){return Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2})}
-function priceOf(p){return Number(String(p.price||"0").replace(/[₹,\s]/g,""))||0}
-function stockOf(p){return Math.max(0,Math.floor(Number(p.quantity)||0))}
+function priceOf(p){
+  return Number(String(p.price||"0").replace(/[₹,\s]/g,""))||0;
+}
+
+function quantityPriceOf(p, quantity){
+  const normalPrice = priceOf(p);
+  let slabs = [];
+
+  try {
+    slabs = Array.isArray(p.price_slabs)
+      ? p.price_slabs
+      : JSON.parse(p.price_slabs || '[]');
+  } catch(e) {
+    return normalPrice;
+  }
+
+  if (!Array.isArray(slabs)) return normalPrice;
+
+  slabs = [...slabs].sort(
+    (a,b) => Number(a.min_qty) - Number(b.min_qty)
+  );
+
+  let previousMinQty = 1;
+  let previousSlabPrice = normalPrice;
+  let selectedPrice = normalPrice;
+
+  for (const slab of slabs) {
+    const minQty = Number(slab.min_qty);
+    const slabPrice = Number(slab.price);
+
+    if (
+      !Number.isInteger(minQty) ||
+      minQty < 2 ||
+      minQty <= previousMinQty ||
+      !Number.isFinite(slabPrice) ||
+      slabPrice < 0 ||
+      slabPrice > previousSlabPrice
+    ) {
+      return normalPrice;
+    }
+
+    previousMinQty = minQty;
+    previousSlabPrice = slabPrice;
+
+    if (quantity >= minQty) {
+      selectedPrice = slabPrice;
+    }
+  }
+
+  return selectedPrice;
+}
+
+  function stockOf(p){return Math.max(0,Math.floor(Number(p.quantity)||0))}
 
 async function loadProducts(){
 try{
@@ -511,7 +562,10 @@ cartQuantity:q
 }
 
 function subtotal(){
-return cartProducts().reduce((sum,p)=>sum+priceOf(p)*p.cartQuantity,0);
+return cartProducts().reduce(
+  (sum,p)=>sum+quantityPriceOf(p,p.cartQuantity)*p.cartQuantity,
+  0
+);
 }
 
 function updateCartCount(){
@@ -549,7 +603,15 @@ const title=document.createElement('b');
 title.textContent=p.name;
 
 const price=document.createElement('div');
-price.textContent='₹'+money(priceOf(p))+' each';
+const cartRate=quantityPriceOf(p,p.cartQuantity);
+price.textContent='₹'+money(cartRate)+' each';
+
+  if(cartRate<priceOf(p)){
+  const offer=document.createElement('small');
+  offer.textContent='Wholesale price applied';
+  offer.style.color='green';
+  info.appendChild(offer);
+}
 
 const stock=document.createElement('div');
 stock.className='stock '+(p.stockAvailable>0?'available':'unavailable');
