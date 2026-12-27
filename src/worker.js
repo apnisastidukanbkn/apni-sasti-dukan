@@ -412,7 +412,7 @@ export default {
       // PUBLIC: Products
       if (path === "/api/products" && req.method === "GET") {
         const { results = [] } = await env.DB.prepare(
-          "SELECT id,name,price,image,category,quantity,created_at FROM products ORDER BY created_at DESC"
+          "SELECT id,name,price,image,category,quantity,price_slabs,created_at FROM products ORDER BY created_at DESC"
         ).all();
         return json({ products: results });
       }
@@ -695,6 +695,25 @@ export default {
 
         const price = Number(p.price);
         const quantity = Number(p.quantity ?? 0);
+        const priceSlabs = Array.isArray(p.price_slabs)
+  ? p.price_slabs
+  : [];
+
+if (priceSlabs.length > 20) {
+  return json({ error: "Maximum 20 price slabs allowed." }, 400);
+}
+
+for (const slab of priceSlabs) {
+  const minQty = Number(slab.min_qty);
+  const slabPrice = Number(slab.price);
+
+  if (
+    !Number.isInteger(minQty) || minQty < 1 ||
+    !Number.isFinite(slabPrice) || slabPrice < 0
+  ) {
+    return json({ error: "Invalid wholesale price slab." }, 400);
+  }
+}
 
         if (!Number.isFinite(price) || price < 0 ||
             !validQuantity(quantity)) {
@@ -703,8 +722,8 @@ export default {
 
         const id = crypto.randomUUID();
         await env.DB.prepare(`
-          INSERT INTO products (id,name,price,image,category,quantity,created_at)
-          VALUES (?,?,?,?,?,?,?)
+          INSERT INTO products (id,name,price,image,category,quantity,price_slabs,created_at)
+          VALUES (?,?,?,?,?,?,?,?)
         `).bind(
           id,
           p.name.trim(),
@@ -712,6 +731,7 @@ export default {
           String(p.image || ""),
           String(p.category || "Other Products"),
           quantity,
+          JSON.stringify(priceSlabs),
           Date.now()
         ).run();
 
@@ -729,6 +749,26 @@ export default {
         const price = Number(p.price);
         const quantity = Number(p.quantity);
 
+        const priceSlabs = Array.isArray(p.price_slabs)
+  ? p.price_slabs
+  : [];
+
+if (priceSlabs.length > 20) {
+  return json({ error: "Maximum 20 price slabs allowed." }, 400);
+}
+
+for (const slab of priceSlabs) {
+  const minQty = Number(slab.min_qty);
+  const slabPrice = Number(slab.price);
+
+  if (
+    !Number.isInteger(minQty) || minQty < 1 ||
+    !Number.isFinite(slabPrice) || slabPrice < 0
+  ) {
+    return json({ error: "Invalid wholesale price slab." }, 400);
+  }
+}
+
         if (!Number.isFinite(price) || price < 0 ||
             !validQuantity(quantity)) {
           return json({ error: "Invalid price or quantity." }, 400);
@@ -736,7 +776,7 @@ export default {
 
         const result = await env.DB.prepare(`
           UPDATE products
-          SET name=?,price=?,image=?,category=?,quantity=?
+          SET name=?,price=?,image=?,category=?,quantity=?,price_slabs=?
           WHERE id=?
         `).bind(
           p.name.trim(),
@@ -744,6 +784,7 @@ export default {
           String(p.image || ""),
           String(p.category || "Other Products"),
           quantity,
+          JSON.stringify(priceSlabs),
           p.id
         ).run();
 
