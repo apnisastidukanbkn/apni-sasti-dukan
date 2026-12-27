@@ -1227,8 +1227,8 @@ for (const slab of priceSlabs) {
 
         for (const item of rows.results || []) {
           const product = await env.DB.prepare(
-            "SELECT quantity FROM products WHERE id=?"
-          ).bind(item.product_id).first();
+          "SELECT id,name,price,price_slabs FROM products WHERE id=?"
+          ).bind(item.id).first();
 
           if (!product || Number(product.quantity) < Number(item.quantity)) {
             return json({
@@ -1758,14 +1758,10 @@ if (path === "/api/retail-bills" && req.method === "PUT") {
         }
 
         const paymentMode = String(p.payment_mode || "Cash");
-        const total = Number(p.total);
-        const paid = Number(p.paid_amount ?? total);
+        let total = 0;
+        let paid = Number(p.paid_amount ?? 0);
         const requestedPoints = Number(p.loyalty_points_redeemed || 0);
-        if (!Number.isFinite(total) || total < 0 ||
-            !Number.isFinite(paid) || paid < 0 || paid > total) {
-          return json({ error: "Invalid bill amount." }, 400);
-        }
-        
+                
         if (!Number.isInteger(requestedPoints) || requestedPoints < 0) {
         return json({ error: "Invalid loyalty points." }, 400);
         }
@@ -1803,14 +1799,56 @@ for (const item of items) {
 
   quantities.set(item.id, (quantities.get(item.id) || 0) + qty);
 
-  cleanItems.push({
-    id: product.id,
-    name: String(product.name || "").slice(0,200),
-    price: Number(product.price) || 0,
-    quantity: qty
-  });
+  let normalPrice = Number(product.price) || 0;
+let slabPrice = normalPrice;
+let slabs = [];
+
+try {
+  slabs = Array.isArray(product.price_slabs)
+    ? product.price_slabs
+    : JSON.parse(product.price_slabs || "[]");
+} catch (e) {
+  slabs = [];
 }
-        const customerPhone = String(p.customer_phone || "").replace(/\D/g, "");
+
+if (Array.isArray(slabs)) {
+  slabs
+    .filter(s =>
+      Number.isInteger(Number(s.min_qty)) &&
+      Number(s.min_qty) >= 1 &&
+      Number.isFinite(Number(s.price)) &&
+      Number(s.price) >= 0
+    )
+    .sort((a, b) => Number(a.min_qty) - Number(b.min_qty))
+    .forEach(s => {
+      if (qty >= Number(s.min_qty)) {
+        slabPrice = Number(s.price);
+      }
+    });
+}
+
+cleanItems.push({
+  id: product.id,
+  name: String(product.name || "").slice(0,200),
+  price: slabPrice,
+  quantity: qty
+});
+}
+
+total = cleanItems.reduce(
+  (sum, item) => sum + (Number(item.price) * Number(item.quantity)),
+  0
+);
+
+if (!Number.isFinite(total) || total < 0) {
+  return json({ error: "Invalid bill total." }, 400);
+}
+        
+  if (!Number.isFinite(paid) || paid < 0 || paid > total) {
+  return json({ error: "Invalid bill amount." }, 400);
+}
+
+const customerPhone = String(p.customer_phone || "").replace(/\D/g, "");
 let customerId = null;
 let loyaltyDiscount = 0;
 
