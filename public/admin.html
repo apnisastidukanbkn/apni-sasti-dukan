@@ -151,7 +151,7 @@ if ("serviceWorker" in navigator) {
       <div class="bill-layout">
         <div class="panel">
           <h3>Add Products</h3>
-          <label>Search product</label><input id="billSearch" placeholder="Type product name..." oninput="renderBillProducts()">
+          <label>Search product</label><input id="billSearch" placeholder="Type ..." oninput="renderBillProducts()">
           <label>Select product</label><select id="billProduct"><option value="">Select a product</option></select>
           <div class="actions"><button onclick="addBillProduct()">Add Selected Product</button></div>
           <div id="billProductList"></div>
@@ -209,12 +209,31 @@ if ("serviceWorker" in navigator) {
       <div class="panel">
         <h3 id="productFormTitle">Add / Edit Product</h3>
         <div class="form-grid">
-          <div><label>Product Name</label><input id="name" placeholder="Product name"></div>
+          <div><label></label><input id="name" placeholder=""></div>
           <div><label>Selling Price (₹)</label><input id="price" placeholder="Price (₹)"></div>
           <div><label>Available Quantity</label><input id="quantity" type="number" min="0" step="1" placeholder="Product stock"></div>
           <div><label>Category</label><select id="category"><option value="">Select Category</option><option>Home & Kitchen</option><option>Cleaning & Household</option><option>Plastic Items</option><option>Kitchen Tools</option><option>Home Decor</option><option>Storage & Organizers</option><option>Beauty & Personal Care</option><option>Electronics & Accessories</option><option>Trending Products</option><option>Other Products</option></select></div>
           <div class="full"><label>Product Photo</label><input id="photo" type="file" accept="image/*"></div>
         </div>
+        <div class="full" style="margin-top:15px;border:1px solid #ddd;padding:12px;border-radius:8px">
+  <h3>Wholesale / Quantity Pricing</h3>
+  <p class="muted">Set lower prices for bulk purchases. Leave empty if no offer.</p>
+
+  <div id="priceSlabs">
+    <div class="form-grid price-slab-row">
+      <div>
+        <label>Minimum Quantity</label>
+        <input type="number" class="slab-min" min="1" placeholder="12">
+      </div>
+      <div>
+        <label>Wholesale Price (₹)</label>
+        <input type="number" class="slab-price" min="0" step="0.01" placeholder="17">
+      </div>
+    </div>
+  </div>
+
+  <button type="button" class="dark" onclick="addPriceSlab()">+ Add Quantity Slab</button>
+</div>
         <div class="actions"><button onclick="save()">Save Product</button><button class="dark" onclick="resetForm()">Clear Form</button></div><p id="msg"></p>
       </div>
       <div class="panel"><div class="section-title"><h3>Products</h3><span class="muted" id="productCount"></span></div><div id="list"></div></div>
@@ -308,7 +327,7 @@ if ("serviceWorker" in navigator) {
         <div class="section-title"><h3>Add New Product</h3><button type="button" class="red" onclick="closeQuickProduct()">Close</button></div>
         <p class="small">Save the new product here. It will be added to your product list and selected in this purchase row with zero opening stock.</p>
         <div class="form-grid">
-          <div><label>Product Name</label><input id="quickProductName" placeholder="Enter new product name"></div>
+          <div><label></label><input id="quickProductName" placeholder="Enter new "></div>
           <div><label>Selling Price (₹)</label><input id="quickProductPrice" type="number" min="0" step="0.01" placeholder="Selling price"></div>
           <div><label>Category</label><select id="quickProductCategory"><option value="">Select Category</option><option>Home & Kitchen</option><option>Cleaning & Household</option><option>Plastic Items</option><option>Kitchen Tools</option><option>Home Decor</option><option>Storage & Organizers</option><option>Beauty & Personal Care</option><option>Electronics & Accessories</option><option>Trending Products</option><option>Other Products</option></select></div>
           <div><label>Product Photo</label><input id="quickProductPhoto" type="file" accept="image/*"></div>
@@ -530,15 +549,154 @@ async function load(){
  renderBillProducts();updateDashboard();
  }catch(e){$('msg').textContent=e.message;}
 }
-function edit(id){let p=products.find(x=>x.id===id);if(!p)return;editing=id;$('name').value=p.name;$('price').value=p.price||'';$('quantity').value=p.quantity??0;$('category').value=p.category||'';$('photo').value='';$('msg').textContent='Update details and click Save Product.';showPage('products');$('productFormTitle').textContent='Edit Product';}
-function resetForm(){editing=null;$('name').value='';$('price').value='';$('quantity').value='';$('category').value='';$('photo').value='';$('msg').textContent='';$('productFormTitle').textContent='Add / Edit Product';}
+
+function edit(id){
+ let p=products.find(x=>x.id===id);
+ if(!p)return;
+
+ editing=id;
+ $('name').value=p.name;
+ $('price').value=p.price||'';
+ $('quantity').value=p.quantity??0;
+ $('category').value=p.category||'';
+ $('photo').value='';
+
+ // Load saved wholesale slabs
+ $('priceSlabs').innerHTML='';
+ let slabs=[];
+ try{
+   slabs=Array.isArray(p.price_slabs)
+     ? p.price_slabs
+     : JSON.parse(p.price_slabs||'[]');
+ }catch(e){slabs=[];}
+
+ if(slabs.length){
+   slabs.forEach(slab=>{
+     addPriceSlab();
+     let rows=document.querySelectorAll('#priceSlabs .price-slab-row');
+     let row=rows[rows.length-1];
+     row.querySelector('.slab-min').value=slab.min_qty;
+     row.querySelector('.slab-price').value=slab.price;
+   });
+ }else{
+   addPriceSlab();
+ }
+
+ $('msg').textContent='Update details and click Save Product.';
+ showPage('products');
+ $('productFormTitle').textContent='Edit Product';
+}
+
+function resetForm(){
+ editing=null;
+ $('name').value='';
+ $('price').value='';
+ $('quantity').value='';
+ $('category').value='';
+ $('photo').value='';
+ $('priceSlabs').innerHTML='';
+ addPriceSlab();
+ $('msg').textContent='';
+ $('productFormTitle').textContent='Add / Edit Product';
+}
+
 async function save(){
  let n=$('name').value.trim(),pr=$('price').value.trim(),cat=$('category').value,qty=Number($('quantity').value),f=$('photo').files[0];
- if(!n){$('msg').textContent='Enter product name';return;}if(!cat){$('msg').textContent='Select category';return;}if($('quantity').value===''||!Number.isInteger(qty)||qty<0){$('msg').textContent='Enter a valid product quantity';return;}
- let image='';if(f){if(f.size>3*1024*1024){$('msg').textContent='Image must be smaller than 3 MB';return;}image=await new Promise((res,rej)=>{let rd=new FileReader();rd.onload=()=>res(rd.result);rd.onerror=rej;rd.readAsDataURL(f);});}
- let old=products.find(x=>x.id===editing);if(!image&&old)image=old.image;if(!image){$('msg').textContent='Select product photo';return;}
- try{let r=await fetch('/api/products',{method:editing?'PUT':'POST',headers:{'content-type':'application/json'},body:JSON.stringify({id:editing,name:n,price:pr,category:cat,image,quantity:qty})});let d=await r.json();$('msg').textContent=d.error||'Saved successfully';if(r.ok){resetForm();await load();}}catch(e){$('msg').textContent='Could not save product.';}
+
+ if(!n){$('msg').textContent='Enter product name';return;}
+ if(!cat){$('msg').textContent='Select category';return;}
+ if($('quantity').value===''||!Number.isInteger(qty)||qty<0){$('msg').textContent='Enter a valid product quantity';return;}
+
+ // Collect wholesale price slabs
+ let priceSlabs=[];
+ document.querySelectorAll('#priceSlabs .price-slab-row').forEach(row=>{
+   let min=row.querySelector('.slab-min').value.trim();
+   let price=row.querySelector('.slab-price').value.trim();
+
+   if(min!==''||price!==''){
+     priceSlabs.push({
+       min_qty:Number(min),
+       price:Number(price)
+     });
+   }
+ });
+
+ for(let slab of priceSlabs){
+   if(!Number.isInteger(slab.min_qty)||slab.min_qty<1||
+      !Number.isFinite(slab.price)||slab.price<0){
+     $('msg').textContent='Enter valid wholesale quantity and price';
+     return;
+   }
+ }
+
+ let minValues=priceSlabs.map(x=>x.min_qty);
+ if(new Set(minValues).size!==minValues.length){
+   $('msg').textContent='Duplicate minimum quantities are not allowed';
+   return;
+ }
+
+ priceSlabs.sort((a,b)=>a.min_qty-b.min_qty);
+
+ let image='';
+ if(f){
+   if(f.size>3*1024*1024){$('msg').textContent='Image must be smaller than 3 MB';return;}
+   image=await new Promise((res,rej)=>{
+     let rd=new FileReader();
+     rd.onload=()=>res(rd.result);
+     rd.onerror=rej;
+     rd.readAsDataURL(f);
+   });
+ }
+
+ let old=products.find(x=>x.id===editing);
+ if(!image&&old)image=old.image;
+ if(!image){$('msg').textContent='Select product photo';return;}
+
+ try{
+   let r=await fetch('/api/products',{
+     method:editing?'PUT':'POST',
+     headers:{'content-type':'application/json'},
+     body:JSON.stringify({
+       id:editing,
+       name:n,
+       price:pr,
+       category:cat,
+       image,
+       quantity:qty,
+       price_slabs:priceSlabs
+     })
+   });
+
+   let d=await r.json();
+   $('msg').textContent=d.error||'Saved successfully';
+
+   if(r.ok){
+     resetForm();
+     await load();
+   }
+ }catch(e){
+   $('msg').textContent='Could not save product.';
+ }
 }
+
+function addPriceSlab(){
+ const container=$('priceSlabs');
+ const row=document.createElement('div');
+ row.className='form-grid price-slab-row';
+ row.style.marginTop='10px';
+ row.innerHTML=`
+   <div>
+     <label>Minimum Quantity</label>
+     <input type="number" class="slab-min" min="1" placeholder="24">
+   </div>
+   <div>
+     <label>Wholesale Price (₹)</label>
+     <input type="number" class="slab-price" min="0" step="0.01" placeholder="15">
+   </div>
+ `;
+ container.appendChild(row);
+}
+
 async function del(id){if(!confirm('Delete this product?'))return;let r=await fetch('/api/products?id='+encodeURIComponent(id),{method:'DELETE'});let d=await r.json();$('msg').textContent=d.error||'Deleted';await load();}
 function renderBillProducts(){if(!$('billSearch'))return;const search=$('billSearch').value.trim().toLowerCase();const available=products.filter(p=>Number(p.quantity)>0&&String(p.name).toLowerCase().includes(search));$('billProduct').innerHTML='<option value="">Select a product</option>'+available.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} — ₹${esc(p.price)} — Stock: ${Number(p.quantity)}</option>`).join('');$('billProductList').innerHTML=available.length?available.slice(0,10).map(p=>`<div class="bill-row"><div class="bill-info"><b>${esc(p.name)}</b><br>₹${esc(p.price)} | Stock: ${Number(p.quantity)}</div><button onclick="quickAdd('${esc(p.id)}')">Add</button></div>`).join(''):'<p class="muted">No matching products in stock.</p>';}
 function quickAdd(id){addProductToCart(id);}function addBillProduct(){let id=$('billProduct').value;if(!id){$('billingMsg').textContent='Please select a product.';return;}addProductToCart(id);}
@@ -624,7 +782,63 @@ function updateBillPaymentSummary(){
  const balance=Math.max(0,total-received);
  $('billPaymentSummary').textContent=mode?`Payment: ${mode==='Partial'?'Partial Payment':mode} · Received: ₹${money(received)} · Balance Due: ₹${money(balance)}`:'Select payment mode to calculate received amount and balance.';
 }
-function renderBillCart(){if(!$('billCart'))return;let total=0;$('billCart').innerHTML=billCart.map(item=>{let amount=Number(String(item.price).replace(/[₹,\s]/g,''))*item.quantity;total+=amount;return `<div class="bill-row"><div class="bill-info"><b>${esc(item.name)}</b><br>₹${money(item.price)} × ${item.quantity} = ₹${money(amount)}</div><button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button><b>${item.quantity}</b><button onclick="changeBillQty('${esc(item.id)}',1)">+</button><button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button></div>`;}).join('')||'<p class="muted">No products added to bill yet.</p>';$('billTotal').textContent=money(total);$('createBillBtn').disabled=billCart.length===0;updateBillPaymentFields();updateBillLoyaltyInfo();}function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();}
+  function getProductPrice(product, quantity){
+  let normalPrice=Number(String(product.price||0).replace(/[₹,\s]/g,''));
+  let slabs=[];
+
+  try{
+    slabs=Array.isArray(product.price_slabs)
+      ? product.price_slabs
+      : JSON.parse(product.price_slabs||'[]');
+  }catch(e){
+    slabs=[];
+  }
+
+  if(!Array.isArray(slabs)||!slabs.length)return normalPrice;
+
+  slabs=slabs
+    .filter(s=>Number(s.min_qty)>0&&Number.isFinite(Number(s.price)))
+    .sort((a,b)=>Number(a.min_qty)-Number(b.min_qty));
+
+  let selectedPrice=normalPrice;
+
+  for(const slab of slabs){
+    if(quantity>=Number(slab.min_qty)){
+      selectedPrice=Number(slab.price);
+    }
+  }
+
+  return selectedPrice;
+}
+
+function renderBillCart(){
+ if(!$('billCart'))return;
+ let total=0;
+ $('billCart').innerHTML=billCart.map(item=>{
+   let product=products.find(p=>String(p.id)===String(item.id));
+   let rate=product?getProductPrice(product,item.quantity):Number(item.price);
+   item.price=rate;
+   let amount=rate*item.quantity;
+   total+=amount;
+   return `<div class="bill-row">
+     <div class="bill-info">
+       <b>${esc(item.name)}</b><br>
+       ₹${money(rate)} × ${item.quantity} = ₹${money(amount)}
+       ${product&&rate<Number(product.price)?'<br><small style="color:green">Wholesale price applied</small>':''}
+     </div>
+     <button class="dark" onclick="changeBillQty('${esc(item.id)}',-1)">−</button>
+     <b>${item.quantity}</b>
+     <button onclick="changeBillQty('${esc(item.id)}',1)">+</button>
+     <button class="red" onclick="removeBillItem('${esc(item.id)}')">×</button>
+   </div>`;
+ }).join('')||'<p class="muted">No products added to bill yet.</p>';
+ $('billTotal').textContent=money(total);
+ $('createBillBtn').disabled=billCart.length===0;
+ updateBillPaymentFields();
+ updateBillLoyaltyInfo();
+}
+  
+function clearBill(){if(billCart.length&&!confirm('Clear the current bill?'))return;billCart=[];$('billCustomer').value='';$('billPhone').value='';$('billPaymentMode').value='';$('billPaid').value='0';$('billingMsg').textContent='';renderBillCart();}
 async function createRetailBill(){
  if(!billCart.length){$('billingMsg').textContent='Please add products first.';return;}
  const payment_mode=$('billPaymentMode').value,total=getBillTotal();
