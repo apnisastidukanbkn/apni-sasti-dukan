@@ -2071,12 +2071,6 @@ async function createCustomerOrder(req, env) {
         return json({ error: "Invalid product price." }, 400);
       }
 
-      if (Number(product.quantity) < qty) {
-        return json({
-          error: `Only ${product.quantity} units of ${product.name} are available.`
-        }, 400);
-      }
-
       let slabPrice = price;
 let slabs = [];
 
@@ -2085,25 +2079,39 @@ try {
     ? product.price_slabs
     : JSON.parse(product.price_slabs || "[]");
 } catch (e) {
-  slabs = [];
+  return json({ error: "Invalid wholesale price configuration." }, 400);
 }
 
-if (Array.isArray(slabs)) {
-  slabs
-    .filter(s =>
-      Number.isInteger(Number(s.min_qty)) &&
-      Number(s.min_qty) >= 1 &&
-      Number.isFinite(Number(s.price)) &&
-      Number(s.price) >= 0
-    )
-    .sort((a, b) => Number(a.min_qty) - Number(b.min_qty))
-    .forEach(s => {
-      if (qty >= Number(s.min_qty)) {
-        slabPrice = Number(s.price);
-      }
-    });
+if (!Array.isArray(slabs) || slabs.length > 20) {
+  return json({ error: "Invalid wholesale price configuration." }, 400);
 }
 
+let previousMinQty = 1;
+let previousSlabPrice = price;
+
+for (const slab of slabs) {
+  const minQty = Number(slab.min_qty);
+  const priceValue = Number(slab.price);
+
+  if (
+    !Number.isInteger(minQty) ||
+    minQty < 2 ||
+    minQty <= previousMinQty ||
+    !Number.isFinite(priceValue) ||
+    priceValue < 0 ||
+    priceValue > previousSlabPrice
+  ) {
+    return json({ error: "Invalid wholesale price configuration." }, 400);
+  }
+
+  previousMinQty = minQty;
+  previousSlabPrice = priceValue;
+
+  if (qty >= minQty) {
+    slabPrice = priceValue;
+  }
+}
+      
 subtotal += slabPrice * qty;
 
 items.push({
