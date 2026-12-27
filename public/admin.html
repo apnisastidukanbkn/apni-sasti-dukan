@@ -223,7 +223,7 @@ if ("serviceWorker" in navigator) {
     <div class="form-grid price-slab-row">
       <div>
         <label>Minimum Quantity</label>
-        <input type="number" class="slab-min" min="1" placeholder="12">
+        <input type="number" class="slab-min" min="2" placeholder="12">
       </div>
       <div>
         <label>Wholesale Price (₹)</label>
@@ -622,7 +622,7 @@ async function save(){
  });
 
  for(let slab of priceSlabs){
-   if(!Number.isInteger(slab.min_qty)||slab.min_qty<1||
+   if(!Number.isInteger(slab.min_qty)||slab.min_qty<2||
       !Number.isFinite(slab.price)||slab.price<0){
      $('msg').textContent='Enter valid wholesale quantity and price';
      return;
@@ -687,7 +687,7 @@ function addPriceSlab(){
  row.innerHTML=`
    <div>
      <label>Minimum Quantity</label>
-     <input type="number" class="slab-min" min="1" placeholder="24">
+     <input type="number" class="slab-min" min="2" placeholder="24">
    </div>
    <div>
      <label>Wholesale Price (₹)</label>
