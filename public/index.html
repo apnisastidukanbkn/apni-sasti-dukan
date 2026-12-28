@@ -499,7 +499,17 @@ name.textContent=p.name||'';
 const price=document.createElement('p');
 price.className='price';
 price.textContent='₹'+money(priceOf(p));
-  if(Array.isArray(p.price_slabs)&&p.price_slabs.length){
+  let productSlabs = [];
+
+try {
+  productSlabs = Array.isArray(p.price_slabs)
+    ? p.price_slabs
+    : JSON.parse(p.price_slabs || '[]');
+} catch(e) {
+  productSlabs = [];
+}
+
+if(productSlabs.length){
   const offer=document.createElement('small');
   offer.textContent='Bulk quantity discount available';
   offer.style.display='block';
