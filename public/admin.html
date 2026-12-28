@@ -884,19 +884,146 @@ function retailSocialLinks(){
     map:$('settingMap')?.value.trim()||'https://share.google/iU7w5dp4GeoPcdL9O'
   };
 }
-  function retailBillMessage(b){let links=retailSocialLinks(),payment=retailPaymentDetails(b);let lines=(b.items||[]).map(i=>'• '+i.name+' × '+i.quantity+' = ₹'+money(Number(i.price)*Number(i.quantity))).join('\n');return 'Thank you for shopping with Apni Sasti Dukan!\n\nBill: '+(b.bill_number||b.id||'-')+'\nDate: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\nCustomer: '+(b.customer_name||'Customer')+'\n\nItems:\n'+lines+'\n\nTotal: ₹'+money(b.subtotal)+'\nPayment Mode: '+payment.mode+'\nAmount Received: '+payment.received+'\nBalance Due: '+payment.balance+'\n\nShop Address: '+($('settingAddress')?.value||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner')+'\nWebsite: https://shop.apnisastidukanbkn.workers.dev/\nGoogle Maps: '+links.map+(links.instagram?'\nInstagram: '+links.instagram:'')+'\n\nVisit Again!';}
+
+function retailBillMessage(b){
+ let links=retailSocialLinks(),payment=retailPaymentDetails(b);
+ let billItems=b.items||[];
+
+ let itemsTotal=billItems.reduce(
+  (sum,i)=>sum+Number(i.price||0)*Number(i.quantity||0),
+  0
+ );
+
+ let discount=Number(b.loyalty_discount||0);
+ let payable=Number(
+  b.final_total ?? b.subtotal ?? (itemsTotal-discount)
+ );
+
+ let lines=billItems.map(i=>
+  '• '+i.name+' × '+i.quantity+
+  ' @ ₹'+money(i.price)+
+  ' = ₹'+money(Number(i.price)*Number(i.quantity))
+ ).join('\n');
+
+ return 'Thank you for shopping with Apni Sasti Dukan!\n\n'+
+ 'Bill: '+(b.bill_number||b.id||'-')+'\n'+
+ 'Date: '+new Date(b.created_at||Date.now()).toLocaleString('en-IN')+'\n'+
+ 'Customer: '+(b.customer_name||'Customer')+
+ '\n\nItems:\n'+lines+
+ '\n\nItems Total: ₹'+money(itemsTotal)+
+ (discount>0?'\nLoyalty Discount: -₹'+money(discount):'')+
+ '\nFinal Total: ₹'+money(payable)+
+ '\nPayment Mode: '+payment.mode+
+ '\nAmount Received: '+payment.received+
+ '\nBalance Due: '+payment.balance+
+ '\n\nShop Address: '+($('settingAddress')?.value||'Fad Bazar Chauraha, Behind Tapariya Chakki, Bikaner')+
+ '\nWebsite: https://shop.apnisastidukanbkn.workers.dev/'+
+ '\nGoogle Maps: '+links.map+
+ (links.instagram?'\nInstagram: '+links.instagram:'')+
+ '\n\nVisit Again!';
+}
 function sendRetailBillWhatsApp(b){if(!b)return;let phone=String(b.customer_phone||'').replace(/\D/g,'');if(phone.length===10)phone='91'+phone;if(phone.length<11){alert('Customer ka valid mobile number bill mein nahi hai.');return;}let url='https://wa.me/'+phone+'?text='+encodeURIComponent(retailBillMessage(b));window.open(url,'_blank','noopener');}
 function sendRetailBillWhatsAppById(id){let b=retailBills.find(x=>String(x.id)===String(id));if(!b&&window.lastSavedRetailBill&&String(window.lastSavedRetailBill.id)===String(id))b=window.lastSavedRetailBill;sendRetailBillWhatsApp(b);}
+
 function printRetailBill(b){
- const cfg=getPrinterConfig(),width=getReceiptWidth(),items=(b.items||[]).map(i=>`<tr><td>${esc(i.name)}</td><td style="text-align:center">${Number(i.quantity)}</td><td style="text-align:right">${money(i.price)}</td><td style="text-align:right">${money(Number(i.price)*Number(i.quantity))}</td></tr>`).join('');
+ const cfg=getPrinterConfig(),width=getReceiptWidth();
+ const billItems=b.items||[];
+
+ const itemsTotal=billItems.reduce(
+  (sum,i)=>sum+(Number(i.price)||0)*(Number(i.quantity)||0),
+  0
+ );
+
+ const discount=Number(b.loyalty_discount||0);
+ const payable=Number(
+  b.final_total ?? b.subtotal ?? (itemsTotal-discount)
+ );
+
+ const items=billItems.map(i=>
+  `<tr><td>${esc(i.name)}</td><td style="text-align:center">${Number(i.quantity)}</td><td style="text-align:right">${money(i.price)}</td><td style="text-align:right">${money(Number(i.price)*Number(i.quantity))}</td></tr>`
+ ).join('');
+
+ const discountLine=discount>0
+  ? `<div>Loyalty Discount: -₹${money(discount)}</div>`
+  : '';
+
  const isA4=cfg.width==='a4';
- $('printArea').className=isA4?'a4':'receipt';$('printArea').style.setProperty('--receipt-width',width);
- $('printArea').innerHTML=`<div style="font-family:Arial,sans-serif"><h1>Apni Sasti Dukan</h1><p class="center"><b>RETAIL SALE BILL</b></p><hr><p><b>Bill:</b> ${esc(b.bill_number)}</p><p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p><p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p><p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead><tbody>${items}</tbody></table><div class="receipt-total">Total: ₹${money(b.subtotal)}</div><hr><p><b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}</p><p><b>Received:</b> ${esc(retailPaymentDetails(b).received)}</p><p><b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}</p><hr><p class="center">Thank you for shopping!</p><p class="center">Visit Again</p><hr><p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p><p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}</div>`;
- $('printArea').style.display='block';window.print();$('printArea').style.display='none';
+ $('printArea').className=isA4?'a4':'receipt';
+ $('printArea').style.setProperty('--receipt-width',width);
+
+ $('printArea').innerHTML=`
+ <div style="font-family:Arial,sans-serif">
+ <h1>Apni Sasti Dukan</h1>
+ <p class="center"><b>RETAIL SALE BILL</b></p>
+ <hr>
+ <p><b>Bill:</b> ${esc(b.bill_number)}</p>
+ <p><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}</p>
+ <p><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}</p>
+ <p><b>Mobile:</b> ${esc(b.customer_phone||'-')}</p>
+ <table>
+ <thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amt</th></tr></thead>
+ <tbody>${items}</tbody>
+ </table>
+ <div class="receipt-total">
+ <div>Items Total: ₹${money(itemsTotal)}</div>
+ ${discountLine}
+ <div><b>Final Total: ₹${money(payable)}</b></div>
+ </div>
+ <hr>
+ <p><b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}</p>
+ <p><b>Received:</b> ${esc(retailPaymentDetails(b).received)}</p>
+ <p><b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}</p>
+ <hr>
+ <p class="center">Thank you for shopping!</p>
+ <p class="center">Visit Again</p>
+ <hr>
+ <p style="font-size:9px;word-break:break-word">Website: https://shop.apnisastidukanbkn.workers.dev/</p>
+ <p style="font-size:9px;word-break:break-word">Google Maps: ${esc(retailSocialLinks().map)}</p>
+ ${retailSocialLinks().instagram?`<p style="font-size:9px;word-break:break-word">Instagram: ${esc(retailSocialLinks().instagram)}</p>`:''}
+ </div>`;
+
+ $('printArea').style.display='block';
+ window.print();
+ $('printArea').style.display='none';
 }
+
 function testPrint(){let demo={bill_number:'TEST-001',created_at:Date.now(),customer_name:'Walk-in Customer',customer_phone:'',items:[{name:'Sample Product',quantity:2,price:50}],subtotal:100};$('printerMsg').textContent='Opening test receipt preview…';printRetailBill(demo);}
 async function loadRetailBills(){$('billHistoryMsg')&&($('billHistoryMsg').textContent='Loading bills...');try{let r=await fetch('/api/retail-bills');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load bill history');retailBills=listFromApi(d,'bills');renderRetailBills();$('billHistoryMsg').textContent=retailBills.length?retailBills.length+' bill(s) found. Showing latest 200.':'No retail bills yet.';}catch(e){if($('billHistoryMsg'))$('billHistoryMsg').textContent=e.message;}}
-function renderRetailBills(){if(!$('billHistory'))return;$('billHistory').innerHTML=retailBills.map(b=>`<div class="order"><h3>${esc(b.bill_number)}</h3><div class="details"><b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br><b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br><b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br><b>Total:</b> ₹${money(b.subtotal)}<br><b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}<br><b>Received:</b> ${esc(retailPaymentDetails(b).received)}<br><b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}</div><div class="actions"><button onclick="editRetailBill('${esc(b.id)}')">Edit</button><button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}<button class="red" onclick="deleteRetailBill('${esc(b.id)}')">Delete</button></div></div>`).join('')||'<p class="muted">No retail bills found.</p>';}
+
+function renderRetailBills(){
+ if(!$('billHistory'))return;
+
+ $('billHistory').innerHTML=retailBills.map(b=>{
+  const discount=Number(b.loyalty_discount||0);
+  const finalTotal=Number(b.subtotal||0);
+
+  const itemsTotal=Array.isArray(b.items)
+   ? b.items.reduce((sum,i)=>
+      sum+Number(i.price||0)*Number(i.quantity||0),0)
+   : finalTotal+discount;
+
+  return `<div class="order">
+   <h3>${esc(b.bill_number)}</h3>
+   <div class="details">
+    <b>Date:</b> ${new Date(b.created_at).toLocaleString('en-IN')}<br>
+    <b>Customer:</b> ${esc(b.customer_name||'Walk-in Customer')}<br>
+    <b>Mobile:</b> ${esc(b.customer_phone||'Not provided')}<br>
+    <b>Items Total:</b> ₹${money(itemsTotal)}<br>
+    ${discount>0?`<b>Loyalty Discount:</b> -₹${money(discount)}<br>`:''}
+    <b>Final Total:</b> ₹${money(finalTotal)}<br>
+    <b>Payment:</b> ${esc(retailPaymentDetails(b).mode)}<br>
+    <b>Received:</b> ${esc(retailPaymentDetails(b).received)}<br>
+    <b>Balance Due:</b> ${esc(retailPaymentDetails(b).balance)}
+   </div>
+   <div class="actions">
+    <button onclick="editRetailBill('${esc(b.id)}')">Edit</button>
+    <button onclick="reprintRetailBill('${esc(b.id)}')">Print Bill</button>
+    ${b.customer_phone?`<button class="green" onclick="sendRetailBillWhatsAppById('${esc(b.id)}')">WhatsApp Bill</button>`:''}
+    <button class="red" onclick="deleteRetailBill('${esc(b.id)}')">Delete</button>
+   </div>
+  </div>`;
+ }).join('')||'<p class="muted">No retail bills found.</p>';
+}
 function reprintRetailBill(id){let b=retailBills.find(x=>x.id===id);if(b)printRetailBill(b);}
 async function loadOrders(){$('orderMsg').textContent='Loading orders...';try{let r=await fetch('/api/orders');let d=await r.json();if(!r.ok)throw Error(d.error||'Could not load orders');orders=listFromApi(d,'orders');$('orderMsg').textContent=orders.length?orders.length+' order(s) found.':'No customer orders yet.';renderOrders();updateDashboard();}catch(e){$('orderMsg').textContent=e.message;}}
 function renderOrders(){
