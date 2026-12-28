@@ -1796,6 +1796,7 @@ if (!isFullPayment && requestedPoints > 0) {
         const quantities = new Map();
 const cleanItems = [];
 
+// Combine duplicate product quantities
 for (const item of items) {
   const qty = Number(item.quantity);
 
@@ -1804,39 +1805,51 @@ for (const item of items) {
     return json({ error: "Invalid bill item." }, 400);
   }
 
+  quantities.set(
+    item.id,
+    (quantities.get(item.id) || 0) + qty
+  );
+}
+
+// Calculate wholesale price on combined quantity
+for (const [productId, qty] of quantities) {
   const product = await env.DB.prepare(
     "SELECT id,name,price,price_slabs FROM products WHERE id=?"
-  ).bind(item.id).first();
+  ).bind(productId).first();
 
   if (!product) {
     return json({ error: "A product in this bill was not found." }, 400);
   }
 
-  quantities.set(item.id, (quantities.get(item.id) || 0) + qty);
-
-  let normalPrice = Number(product.price) || 0;
-let slabPrice = normalPrice;
-let slabs = [];
-
-try {
-  slabs = Array.isArray(product.price_slabs)
-    ? product.price_slabs
-    : JSON.parse(product.price_slabs || "[]");
-} catch (e) {
-  slabs = [];
-}
-
-let previousMinQty = 1;
-let previousSlabPrice = normalPrice;
-
-if (Array.isArray(slabs)) {
-  const sortedSlabs = [...slabs].sort(
-    (a, b) => Number(a.min_qty) - Number(b.min_qty)
+  const normalPrice = Number(
+    String(product.price).replace(/[₹,\s]/g, "")
   );
 
-  for (const s of sortedSlabs) {
-    const minQty = Number(s.min_qty);
-    const price = Number(s.price);
+  if (!Number.isFinite(normalPrice) || normalPrice < 0) {
+    return json({ error: "Invalid product price." }, 400);
+  }
+
+  let slabs = [];
+
+  try {
+    slabs = Array.isArray(product.price_slabs)
+      ? product.price_slabs
+      : JSON.parse(product.price_slabs || "[]");
+  } catch (e) {
+    return json({ error: "Invalid wholesale price configuration." }, 400);
+  }
+
+  if (!Array.isArray(slabs) || slabs.length > 20) {
+    return json({ error: "Invalid wholesale price configuration." }, 400);
+  }
+
+  let slabPrice = normalPrice;
+  let previousMinQty = 1;
+  let previousSlabPrice = normalPrice;
+
+  for (const slab of slabs) {
+    const minQty = Number(slab.min_qty);
+    const price = Number(slab.price);
 
     if (
       !Number.isInteger(minQty) ||
@@ -1846,7 +1859,9 @@ if (Array.isArray(slabs)) {
       price < 0 ||
       price > previousSlabPrice
     ) {
-      return json({ error: "Invalid wholesale price configuration." }, 400);
+      return json({
+        error: "Invalid wholesale price configuration."
+      }, 400);
     }
 
     previousMinQty = minQty;
@@ -1856,14 +1871,13 @@ if (Array.isArray(slabs)) {
       slabPrice = price;
     }
   }
-}
 
-cleanItems.push({
-  id: product.id,
-  name: String(product.name || "").slice(0,200),
-  price: slabPrice,
-  quantity: qty
-});
+  cleanItems.push({
+    id: product.id,
+    name: String(product.name || "").slice(0, 200),
+    price: slabPrice,
+    quantity: qty
+  });
 }
 
 total = cleanItems.reduce(
@@ -1916,6 +1930,14 @@ if (requestedPoints > 0) {
 }
         const finalTotal = total - loyaltyDiscount;
         const finalPaid = isFullPayment ? finalTotal : paid;
+
+if (
+  !Number.isFinite(finalPaid) ||
+  finalPaid < 0 ||
+  finalPaid > finalTotal
+) {
+  return json({ error: "Invalid payment amount after discount." }, 400);
+}
         
         const billId = crypto.randomUUID();
         const billNo = "BILL-" + Date.now();
@@ -1948,7 +1970,7 @@ if (requestedPoints > 0) {
   String(p.customer_name || "Walk-in Customer").slice(0,150),
   String(p.customer_phone || "").slice(0,30),
   JSON.stringify(cleanItems),
-  total,
+  finalTotal,
   Date.now(),
   paymentMode,
   finalPaid,
