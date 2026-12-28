@@ -1987,14 +1987,33 @@ if (requestedPoints > 0) {
     "Admin"
   );
 }
-        } catch (e) {
-          for (const item of deducted) {
-            await env.DB.prepare(
-              "UPDATE products SET quantity=quantity+? WHERE id=?"
-            ).bind(item.quantity, item.id).run();
-          }
-          return json({ error: e.message || "Bill could not be saved." }, 409);
-        }
+      
+} catch (e) {
+  // Remove incomplete bill if already inserted
+  try {
+    await env.DB.prepare(
+      "DELETE FROM retail_bills WHERE id=?"
+    ).bind(billId).run();
+  } catch (deleteError) {
+    console.error("Retail bill rollback error:", deleteError);
+  }
+
+  // Restore deducted stock
+  for (const item of deducted) {
+    try {
+      await env.DB.prepare(
+        "UPDATE products SET quantity=quantity+? WHERE id=?"
+      ).bind(item.quantity, item.id).run();
+    } catch (stockError) {
+      console.error("Stock rollback error:", stockError);
+    }
+  }
+
+  return json({
+    error: e.message || "Bill could not be saved."
+  }, 409);
+}
+
 let loyaltyPointsEarned = 0;
 
 if (customerPhone.length >= 10) {
@@ -2009,7 +2028,7 @@ if (customerPhone.length >= 10) {
       loyaltyPointsEarned = await awardLoyaltyPoints(
         env,
         customerId,
-        finalPaid,
+        total,
         "retail",
         billId
       );
@@ -2028,7 +2047,7 @@ return json({
   customer_phone: String(p.customer_phone || "").slice(0,30),
   items: cleanItems,
   total,
-  subtotal: total,
+  subtotal: finalTotal,
   created_at: Date.now(),
   payment_mode: paymentMode,
   paid_amount: finalPaid,
