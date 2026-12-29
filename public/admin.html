@@ -607,19 +607,70 @@ async function save(){
  if(!cat){$('msg').textContent='Select category';return;}
  if($('quantity').value===''||!Number.isInteger(qty)||qty<0){$('msg').textContent='Enter a valid product quantity';return;}
 
- // Collect wholesale price slabs
- let priceSlabs=[];
- document.querySelectorAll('#priceSlabs .price-slab-row').forEach(row=>{
-   let min=row.querySelector('.slab-min').value.trim();
-   let price=row.querySelector('.slab-price').value.trim();
+// Collect and validate wholesale price slabs
+let priceSlabs = [];
+let slabRows = document.querySelectorAll('#priceSlabs .price-slab-row');
 
-   if(min!==''||price!==''){
-     priceSlabs.push({
-       min_qty:Number(min),
-       price:Number(price)
-     });
-   }
- });
+let filledSlabRows = Array.from(slabRows).filter(row =>
+  row.querySelector('.slab-min').value.trim() !== '' ||
+  row.querySelector('.slab-price').value.trim() !== ''
+);
+
+if (filledSlabRows.length > 20) {
+  $('msg').textContent = 'Maximum 20 wholesale slabs are allowed.';
+  return;
+}
+
+for (let row of filledSlabRows) {
+  let min = row.querySelector('.slab-min').value.trim();
+  let price = row.querySelector('.slab-price').value.trim();
+
+  // Ignore completely empty rows
+  if (min === '' && price === '') continue;
+
+  // Both fields are required
+  if (min === '' || price === '') {
+    $('msg').textContent = 'Enter both minimum quantity and wholesale price.';
+    return;
+  }
+
+  let minQty = Number(min);
+  let slabPrice = Number(price);
+
+  if (!Number.isInteger(minQty) || minQty < 2 ||
+      !Number.isFinite(slabPrice) || slabPrice < 0) {
+    $('msg').textContent = 'Enter valid wholesale quantity and price.';
+    return;
+  }
+
+  priceSlabs.push({
+    min_qty: minQty,
+    price: slabPrice
+  });
+}
+
+priceSlabs.sort((a, b) => a.min_qty - b.min_qty);
+
+let previousPrice = Number(pr);
+
+if (!Number.isFinite(previousPrice) || previousPrice < 0) {
+  $('msg').textContent = 'Enter a valid selling price.';
+  return;
+}
+
+for (let i = 0; i < priceSlabs.length; i++) {
+  if (i > 0 && priceSlabs[i].min_qty <= priceSlabs[i - 1].min_qty) {
+    $('msg').textContent = 'Minimum quantities must be in increasing order.';
+    return;
+  }
+
+  if (priceSlabs[i].price > previousPrice) {
+    $('msg').textContent = 'Wholesale price cannot be higher than the previous price.';
+    return;
+  }
+
+  previousPrice = priceSlabs[i].price;
+}
 
  for(let slab of priceSlabs){
    if(!Number.isInteger(slab.min_qty)||slab.min_qty<2||
