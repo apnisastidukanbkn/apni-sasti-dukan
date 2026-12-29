@@ -1768,8 +1768,10 @@ if (path === "/api/retail-bills" && req.method === "PUT") {
 }
       // CREATE RETAIL BILL
       if (path === "/api/retail-bills" && req.method === "POST") {
-        await ensureRetailBillPaymentColumns(env.DB);
-        const p = await req.json();
+       await ensureRetailBillPaymentColumns(env.DB);
+
+        try {
+          const p = await req.json();
         const items = Array.isArray(p.items) ? p.items : [];
 
         if (!items.length || items.length > 50) {
